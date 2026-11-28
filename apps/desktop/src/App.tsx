@@ -518,6 +518,8 @@ import { type TrainerWhiteoutWorkflow, type TrainerWhiteoutChange } from './brid
 import { BlueberrySection } from './features/blueberry/BlueberrySection';
 import { type BlueberryUpdate, type BlueberryWorkflow } from './bridge/blueberryContracts';
 import { StarmobilesSection } from './features/starmobiles/StarmobilesSection';
+import { MainMission20Section } from './features/main-missions/MainMission20Section';
+import type { MainMission20Update, MainMission20Workflow } from './bridge/mainMission20Contracts';
 import { TitanSwapperSection } from './features/titan-swapper/TitanSwapperSection';
 import { SummaryStatsSection } from './features/summary-stats/SummaryStatsSection';
 import { type StarmobileUpdate, type StarmobilesWorkflow } from './bridge/starmobilesContracts';
@@ -3216,6 +3218,7 @@ export function App({
   const snacksworthWorkflow = useWorkbenchStore(state => state.snacksworthWorkflow);
   const starmobilesWorkflow = useWorkbenchStore(state => state.starmobilesWorkflow);
   const titanSwapperWorkflow = useWorkbenchStore(state => state.titanSwapperWorkflow);
+  const mainMission20Workflow = useWorkbenchStore(state => state.mainMission20Workflow);
   const summaryStatsWorkflow = useWorkbenchStore(state => state.summaryStatsWorkflow);
   const marnieBoostsWorkflow = useWorkbenchStore(state => state.marnieBoostsWorkflow);
   const restoreMissingPokemonWorkflow = useWorkbenchStore(state => state.restoreMissingPokemonWorkflow);
@@ -3240,6 +3243,7 @@ export function App({
   const setSnacksworthWorkflow = useWorkbenchStore(state => state.setSnacksworthWorkflow);
   const setStarmobilesWorkflow = useWorkbenchStore(state => state.setStarmobilesWorkflow);
   const setTitanSwapperWorkflow = useWorkbenchStore(state => state.setTitanSwapperWorkflow);
+  const setMainMission20Workflow = useWorkbenchStore(state => state.setMainMission20Workflow);
   const setSummaryStatsWorkflow = useWorkbenchStore(state => state.setSummaryStatsWorkflow);
   const setMarnieBoostsWorkflow = useWorkbenchStore(state => state.setMarnieBoostsWorkflow);
   const setShakingTreesWorkflow = useWorkbenchStore(state => state.setShakingTreesWorkflow);
@@ -3258,6 +3262,7 @@ export function App({
   const [isSnacksworthLoading, setIsSnacksworthLoading] = useState(false);
   const [isStarmobilesLoading, setIsStarmobilesLoading] = useState(false);
   const [isTitanSwapperLoading, setIsTitanSwapperLoading] = useState(false);
+  const [isMainMission20Loading, setIsMainMission20Loading] = useState(false);
   const [isSummaryStatsLoading, setIsSummaryStatsLoading] = useState(false);
   const [isMarnieBoostsLoading, setIsMarnieBoostsLoading] = useState(false);
   const [isShakingTreesLoading, setIsShakingTreesLoading] = useState(false);
@@ -3276,6 +3281,7 @@ export function App({
   const [isSnacksworthStaging, setIsSnacksworthStaging] = useState(false);
   const [isStarmobilesStaging, setIsStarmobilesStaging] = useState(false);
   const [isTitanSwapperStaging, setIsTitanSwapperStaging] = useState(false);
+  const [isMainMission20Staging, setIsMainMission20Staging] = useState(false);
   const [isSummaryStatsStaging, setIsSummaryStatsStaging] = useState(false);
   const [isMarnieBoostsStaging, setIsMarnieBoostsStaging] = useState(false);
   const [isShakingTreesStaging, setIsShakingTreesStaging] = useState(false);
@@ -4149,6 +4155,7 @@ export function App({
           snacksworthWorkflow,
           starmobilesWorkflow,
           titanSwapperWorkflow,
+          mainMission20Workflow,
           summaryStatsWorkflow,
           marnieBoostsWorkflow,
           restoreMissingPokemonWorkflow,
@@ -4211,6 +4218,7 @@ export function App({
       snacksworthWorkflow,
       starmobilesWorkflow,
       titanSwapperWorkflow,
+      mainMission20Workflow,
       summaryStatsWorkflow,
       marnieBoostsWorkflow,
       restoreMissingPokemonWorkflow,
@@ -4340,6 +4348,7 @@ export function App({
     snacksworthWorkflow,
     starmobilesWorkflow,
     titanSwapperWorkflow,
+    mainMission20Workflow,
     summaryStatsWorkflow,
     marnieBoostsWorkflow,
     restoreMissingPokemonWorkflow,
@@ -4504,6 +4513,8 @@ export function App({
     (dirty: boolean) => registerEditorDraftDirty('snacksworth', dirty), [registerEditorDraftDirty]);
   const handleStarmobilesDirtyChange = useCallback(
     (dirty: boolean) => registerEditorDraftDirty('starmobiles', dirty), [registerEditorDraftDirty]);
+  const handleMainMission20DirtyChange = useCallback(
+    (dirty: boolean) => registerEditorDraftDirty('mainMission20', dirty), [registerEditorDraftDirty]);
   const handleTitanSwapperDirtyChange = useCallback(
     (dirty: boolean) => registerEditorDraftDirty('titanSwapper', dirty), [registerEditorDraftDirty]);
   const handleSummaryStatsDirtyChange = useCallback(
@@ -6146,9 +6157,16 @@ export function App({
     [handleSelectStableLocation, setSelectedEncounterTableId]
   );
   const handleSelectEncounterSlotLocation = useCallback(
-    (slot: number | null, retainInRecordTab = true) => {
-      if (!activeProjectId || !selectedGame || selectedEncounterTableId === null) {
+    (slot: number | null, retainInRecordTab = true, tableId = selectedEncounterTableId) => {
+      const isTableChange = tableId !== selectedEncounterTableId;
+      const selectSlot = () => {
+        if (isTableChange) {
+          setSelectedEncounterTableId(tableId);
+        }
         setSelectedEncounterSlot(slot);
+      };
+      if (!activeProjectId || !selectedGame || tableId === null) {
+        selectSlot();
         return;
       }
       const destination = createStableEntityLocation({
@@ -6156,19 +6174,19 @@ export function App({
         projectId: activeProjectId,
         section: 'encounters',
         subrecordId: slot === null ? null : `slot:${slot}`,
-        value: selectedEncounterTableId
+        value: tableId
       });
       return handleNavigateLocation(
         destination,
-        () => setSelectedEncounterSlot(slot),
-        'replace',
+        selectSlot,
+        isTableChange ? 'push' : 'replace',
         retainInRecordTab
           ? {
               protectedTabKeys: getProtectedWorkspaceTabKeys(
                 workspaceShellStateRef.current.tabs,
                 editorDraftDirtySectionsRef.current
               ),
-              rememberRecent: false,
+              rememberRecent: isTableChange,
               tabEligible: isStableLocationTabEligible(
                 destination,
                 sessionLocalEditorSections
@@ -6182,7 +6200,8 @@ export function App({
       handleNavigateLocation,
       selectedEncounterTableId,
       selectedGame,
-      setSelectedEncounterSlot
+      setSelectedEncounterSlot,
+      setSelectedEncounterTableId
     ]
   );
   const handleSelectTeraRaidLocation = useCallback(
@@ -11017,6 +11036,54 @@ export function App({
   };
 
 
+  const handleOpenMainMission20 = async () => {
+    await runRetainedWorkflowLoad('mainMission20', setIsMainMission20Loading,
+      () => bridge.loadMainMission20({ paths: createProjectPaths(draftPaths) }),
+      response => setMainMission20Workflow(response.workflow));
+  };
+
+  const handleStageMainMission20 = async (sourceRevision: string, updates: MainMission20Update[]) => {
+    const activeSession = getEditSessionForSection('mainMission20');
+    if (!activeSession || mainMission20Workflow?.sourceRevision !== sourceRevision) return false;
+
+    let accepted = false;
+    setIsMainMission20Staging(true);
+    prepareScopedEditorPanelAction('mainMission20');
+    try {
+      await runEditSessionMutation(async session => {
+        const stageSession = session ?? activeSession;
+        const response = await bridge.stageMainMission20({
+          paths: createProjectPaths(draftPaths), session: stageSession, sourceRevision, updates
+        });
+        const matches = response.session.sessionId === stageSession.sessionId &&
+          updates.every(update => {
+            const staged = response.session.pendingEdits.find(edit => edit.domain === 'workflow.main-mission-20'
+              && edit.owner === sourceRevision && edit.recordId === update.slotId && edit.field === 'species');
+            const slot = mainMission20Workflow.slots.find(slot => slot.id === update.slotId);
+            return (staged ? Number(staged.newValue) : slot?.species) === update.species;
+          });
+        const diagnostics = [...response.diagnostics];
+        if (!matches && !diagnostics.some(diagnostic => diagnostic.severity === 'error')) {
+          diagnostics.push({ severity: 'error', domain: 'workflow.main-mission-20',
+            code: 'KM-ZA-MAIN-MISSION-20-STAGE-RESPONSE', message: t('mainMission20.stageFailed') });
+        }
+        const didSucceed = matches && !diagnostics.some(diagnostic => diagnostic.severity === 'error');
+        return { diagnostics, didSucceed, session: didSucceed ? response.session : stageSession };
+      }, response => {
+        setScopedEditorPanelDiagnostics('mainMission20', response.diagnostics);
+        if (response.didSucceed) {
+          accepted = true;
+          setEditSessionSection('mainMission20');
+        }
+      }, activeSession);
+    } catch (error) {
+      setScopedEditorPanelDiagnostics('mainMission20', toBridgeDiagnostics(error));
+    } finally {
+      setIsMainMission20Staging(false);
+    }
+    return accepted;
+  };
+
   const handleOpenTitanSwapperWorkflow = async () => {
     const session = getEditSessionForSection('titanSwapper');
     const signature = getEditSessionSignature(editSessionRef.current);
@@ -12897,6 +12964,9 @@ export function App({
         case 'starmobiles':
           if (!currentState.starmobilesWorkflow) await handleOpenStarmobilesWorkflow();
           break;
+        case 'mainMission20':
+          if (!currentState.mainMission20Workflow) await handleOpenMainMission20();
+          break;
         case 'titanSwapper':
           if (!currentState.titanSwapperWorkflow) await handleOpenTitanSwapperWorkflow();
           break;
@@ -13318,6 +13388,12 @@ export function App({
       case 'starmobiles':
         if (!starmobilesWorkflow && !isStarmobilesLoading) { markLazyLoadStarted(); void handleOpenStarmobilesWorkflow(); }
         break;
+      case 'mainMission20':
+        if (!mainMission20Workflow && !isMainMission20Loading) {
+          markLazyLoadStarted();
+          void handleOpenMainMission20();
+        }
+        break;
       case 'titanSwapper':
         if (!titanSwapperWorkflow && !isTitanSwapperLoading) { markLazyLoadStarted(); void handleOpenTitanSwapperWorkflow(); }
         break;
@@ -13583,6 +13659,7 @@ export function App({
     snacksworthWorkflow,
     starmobilesWorkflow,
     titanSwapperWorkflow,
+    mainMission20Workflow,
     summaryStatsWorkflow,
     marnieBoostsWorkflow,
     restoreMissingPokemonWorkflow,
@@ -13628,6 +13705,7 @@ export function App({
     isSnacksworthLoading,
     isStarmobilesLoading,
     isTitanSwapperLoading,
+    isMainMission20Loading,
     isSummaryStatsLoading,
     isMarnieBoostsLoading,
     isRestorationLoading,
@@ -18956,6 +19034,7 @@ export function App({
       'snacksworth',
       'starmobiles',
       'titanSwapper',
+      'mainMission20',
       'summaryStats',
       'marnieBoosts',
       'shakingTrees',
@@ -19023,6 +19102,7 @@ export function App({
       snacksworth: setIsSnacksworthLoading,
       starmobiles: setIsStarmobilesLoading,
       titanSwapper: setIsTitanSwapperLoading,
+      mainMission20: setIsMainMission20Loading,
       summaryStats: setIsSummaryStatsLoading,
       marnieBoosts: setIsMarnieBoostsLoading,
       shakingTrees: setIsShakingTreesLoading,
@@ -19368,6 +19448,12 @@ export function App({
         if (canCommitRefresh()) setStarmobilesWorkflow(response.workflow);
       });
     }
+    if (mainMission20Workflow && refreshSections.has('mainMission20')) {
+      reloadTasks.set('mainMission20', async () => {
+        const response = await bridge.loadMainMission20({ paths });
+        if (canCommitRefresh()) setMainMission20Workflow(response.workflow);
+      });
+    }
     if (titanSwapperWorkflow && refreshSections.has('titanSwapper')) {
       reloadTasks.set('titanSwapper', async () => {
         const response = await bridge.loadTitanSwapper({ paths, session: getEditSessionForSection('titanSwapper') });
@@ -19563,10 +19649,17 @@ export function App({
       );
     }
     if (behaviorWorkflow && refreshSections.has('behavior')) {
+      const recoveredLegacyOutput = behaviorWorkflow.diagnostics.some(
+        (diagnostic) => diagnostic.code === diagnosticErrorCodes.swshBehaviorLegacyOutputRecovered
+      );
       reloadTasks.set(
         'behavior',
         async () => {
-          const response = await bridge.loadBehaviorWorkflow({ paths, entryIndices: !isSwordShieldProject ? undefined : appliedRecordIndices(appliedEdits, 'workflow.behavior', 'behavior') });
+          // Repair can rewrite rows outside the edit session, changing their source IDs.
+          const entryIndices = isSwordShieldProject && !recoveredLegacyOutput
+            ? appliedRecordIndices(appliedEdits, 'workflow.behavior', 'behavior')
+            : undefined;
+          const response = await bridge.loadBehaviorWorkflow({ paths, entryIndices });
           if (canCommitRefresh()) {
             setBehaviorWorkflow(response.workflow);
           }
@@ -19841,6 +19934,7 @@ export function App({
     Boolean(shinyRateWorkflow) ||
     Boolean(typeChartWorkflow) ||
     Boolean(angeFightWorkflow) ||
+    Boolean(mainMission20Workflow) ||
     Boolean(fairyGymBoostsWorkflow) ||
     Boolean(fashionCatalogWorkflow) ||
     Boolean(fashionUnlockWorkflow) ||
@@ -20554,6 +20648,7 @@ export function App({
               isSummaryStatsLoading={isSummaryStatsLoading}
               isTypeChartLoading={isTypeChartLoading}
               isAngeFightLoading={isAngeFightLoading}
+              isMainMission20Loading={isMainMission20Loading}
               isExeFsPatchLoading={isExeFsPatchLoading}
               isRoyalCandyLoading={isRoyalCandyLoading}
               isStartingItemsLoading={isStartingItemsLoading}
@@ -20600,6 +20695,7 @@ export function App({
               onOpenSummaryStatsWorkflow={() => void handleNavigateSection('summaryStats')}
               onOpenTypeChartWorkflow={() => void handleNavigateSection('typeChart')}
               onOpenAngeFightWorkflow={() => void handleNavigateSection('angeFight')}
+              onOpenMainMission20={() => void handleNavigateSection('mainMission20')}
               onOpenItemsWorkflow={() => void handleNavigateSection('items')}
               onOpenMovesWorkflow={() => void handleNavigateSection('moves')}
               onOpenPokemonWorkflow={() => void handleNavigateSection('pokemon')}
@@ -21011,6 +21107,24 @@ export function App({
                 onStartEditSession={handleStartEditSession} onCancelEditSession={requestCancelEditSession}
                 onStage={handleStageStarmobiles} onDirtyStateChange={handleStarmobilesDirtyChange}
                 panelOutput={getOutputSafeScopedEditorPanelOutput('starmobiles')} />
+          ) : null}
+          {activeSection === 'mainMission20' ? (
+            isMainMission20Loading && !mainMission20Workflow ? (
+              <WorkflowLoadingPanel label={t('workbench.section.main-mission-20.label')} />
+            ) : (
+              <MainMission20Section
+                key={getEditSessionForSection('mainMission20')?.sessionId ?? 'viewing'}
+                workflow={mainMission20Workflow}
+                session={getEditSessionForSection('mainMission20')}
+                isEditStarting={isEditStarting}
+                isStaging={isMainMission20Staging}
+                onStartEditSession={handleStartEditSession}
+                onCancelEditSession={requestCancelEditSession}
+                onStage={handleStageMainMission20}
+                onDirtyStateChange={handleMainMission20DirtyChange}
+                panelOutput={getOutputSafeScopedEditorPanelOutput('mainMission20')}
+              />
+            )
           ) : null}
           {activeSection === 'titanSwapper' ? (
             isTitanSwapperLoading && !titanSwapperWorkflow ? <WorkflowLoadingPanel label={t('titanSwapper.title')} /> :
@@ -22171,6 +22285,7 @@ export function App({
                 snacksworthWorkflow,
                 starmobilesWorkflow,
                 titanSwapperWorkflow,
+                mainMission20Workflow,
                 summaryStatsWorkflow,
                 marnieBoostsWorkflow,
                 shakingTreesWorkflow,
@@ -33686,6 +33801,7 @@ function TrainerDraftField({
   idPrefix = 'trainer-field',
   labelAdornment,
   note,
+  showInlineDisabledReason = true,
   onChange
 }: {
   compactStat?: boolean;
@@ -33702,6 +33818,7 @@ function TrainerDraftField({
   idPrefix?: string;
   labelAdornment?: ReactNode;
   note?: string;
+  showInlineDisabledReason?: boolean;
   onChange: (value: string) => void;
 }) {
   const inputId = `${idPrefix}-${field.field}`;
@@ -33717,7 +33834,8 @@ function TrainerDraftField({
   const effectiveDisabled = disabled || Boolean(effectiveDisabledReason);
   const statusText = compactStat
     ? draftState.error
-    : effectiveDisabledReason ?? draftState.error ?? (draftState.isChanged ? 'Changed' : null);
+    : (showInlineDisabledReason ? effectiveDisabledReason : undefined) ??
+      draftState.error ?? (draftState.isChanged ? 'Changed' : null);
   const { t, translateLiteral } = useLocalization();
   const localizedFieldLabel = translateLiteral(field.label);
   const localizedFieldHelpText = translateLiteral(
@@ -35450,6 +35568,7 @@ function isDexLayoutPendingEdit(edit: PendingEdit) {
 function formatPendingEditDomain(domain: string) {
   const labels: Record<string, string> = {
     'workflow.angeFight': 'Ange Fight',
+    'workflow.main-mission-20': 'Main Mission 20',
     'workflow.bagHook': 'Bag Hook',
     'workflow.battleCafeRewards': 'Battle Cafe Rewards',
     'workflow.catchCap': 'Catch Cap',
@@ -35527,6 +35646,7 @@ function getPendingEditSection(edit: PendingEdit): WorkbenchSection | null {
 
   const sectionsByDomain: Record<string, WorkbenchSection> = {
     'workflow.angeFight': 'angeFight',
+    'workflow.main-mission-20': 'mainMission20',
     'workflow.bagHook': 'bagHook',
     'workflow.battleCafeRewards': 'battleCafeRewards',
     'workflow.behavior': 'behavior',
@@ -35847,6 +35967,17 @@ function getPendingEditDisplayDetails(
         fieldLabel: field?.label,
         newValueLabel: formatPendingEditValue(edit.newValue, field),
         recordLabel: entry?.label
+      });
+    }
+    case 'workflow.main-mission-20': {
+      const slot = edit.recordId;
+      return createPendingEditDisplayDetails(edit, {
+        editorLabel,
+        recordLocalizationKey: slot === 'left' || slot === 'center' || slot === 'right'
+          ? `mainMission20.slot.${slot}`
+          : undefined,
+        fieldLocalizationKey: 'mainMission20.species',
+        newValueLabel: formatPendingOptionValue(edit.newValue, context.mainMission20Workflow?.speciesOptions)
       });
     }
     case 'workflow.angeFight':
@@ -44633,7 +44764,7 @@ type EncountersSectionProps = {
     input: EncounterClipboardPasteInput
   ) => Promise<RowClipboardPasteActionResult>;
   onSearchChange: (searchText: string) => void;
-  onSelectSlot: (slot: number | null, retainInRecordTab?: boolean) => void;
+  onSelectSlot: (slot: number | null, retainInRecordTab?: boolean, tableId?: string) => void;
   onSelectTable: (tableId: string | null) => void;
   onStageEncounterVanilla?: (tableId: string, slot: number) => Promise<boolean>;
   onStartEditSession: () => void;
@@ -45098,7 +45229,7 @@ function SelectedEncounterPanel({
   onPasteEncounterSlot: (
     input: EncounterClipboardPasteInput
   ) => Promise<RowClipboardPasteActionResult>;
-  onSelectSlot: (slot: number | null) => void;
+  onSelectSlot: EncountersSectionProps['onSelectSlot'];
   onSelectTable: (tableId: string | null) => void;
   onStageEncounterVanilla?: (tableId: string, slot: number) => Promise<boolean>;
   onUpdateEncounterSlotFields: (
@@ -45153,6 +45284,7 @@ function SelectedEncounterPanel({
   >(null);
   const [isEncounterClipboardBusy, setIsEncounterClipboardBusy] = useState(false);
   const encounterClipboardOperationRef = useRef<symbol | null>(null);
+  const encounterSlotTableRef = useRef<HTMLDivElement>(null);
   const cancelActiveEditSession = useCancelActiveEditSession();
   const { formatLocale, t, translateLiteral } = useLocalization();
   const encounterClipboardDiagnostics = useMemo<ApiDiagnostic[]>(
@@ -45169,6 +45301,25 @@ function SelectedEncounterPanel({
   usePublishCommonEditorDiagnostics(encounterClipboardDiagnostics);
   const isSvEncounterTable = table ? isScarletVioletEncounterTable(table) : false;
   const isZaEncounterTable = table ? isPokemonLegendsZAEncounterTable(table) : false;
+  const encounterSlotLayoutFamily = isZaEncounterTable ? 'za' : isSvEncounterTable ? 'sv' : undefined;
+  const selectedEncounterTableId = table?.tableId;
+  useLayoutEffect(() => {
+    const list = encounterSlotTableRef.current;
+    const header = list?.firstElementChild;
+    const row = list?.querySelector('.wild-encounter-slot-row[aria-pressed="true"]');
+    if (!list || !header || !row) {
+      return;
+    }
+
+    const { top, bottom } = row.getBoundingClientRect();
+    const visibleTop = header.getBoundingClientRect().bottom;
+    const visibleBottom = list.getBoundingClientRect().top + list.clientTop + list.clientHeight;
+    if (top < visibleTop) {
+      list.scrollTop += top - visibleTop;
+    } else if (bottom > visibleBottom) {
+      list.scrollTop += bottom - visibleBottom;
+    }
+  }, [encounterSlotLayoutFamily, selectedEncounterTableId, selectedSlot]);
   const scriptedMoveOwnership = isZaEncounterTable
     ? table?.scriptedMoveOwnership ?? null
     : null;
@@ -45548,8 +45699,18 @@ function SelectedEncounterPanel({
   const encounterFieldGroups = useMemo(
     () => groupNumericEditableFields(encounterFields, (field) =>
       getEncounterEditableFieldGroup(field, isSvEncounterTable)
-    ),
-    [encounterFields, isSvEncounterTable]
+    ).map(({ group, fields }) => ({
+      group,
+      fields,
+      label: group === 'Spawner Slot'
+        ? (isZaEncounterTable ? t('za.spawnSettings.slotGroup') : translateLiteral('Lot weight'))
+        : group === 'Spawner Population'
+          ? t('za.spawnSettings.populationGroup')
+          : group === 'Strength Multipliers'
+            ? t('za.encounters.strengthen.heading')
+            : translateLiteral(group)
+    })),
+    [encounterFields, isSvEncounterTable, isZaEncounterTable, t, translateLiteral]
   );
   const encounterFieldSections = isZaEncounterTable
     ? [
@@ -45562,15 +45723,9 @@ function SelectedEncounterPanel({
           groups: encounterFieldGroups.filter(({ group }) => group !== 'Spawner Slot' && group !== 'Spawner Population')
         },
         {
-          key: 'slot',
-          heading: t('za.spawnSettings.slotGroup'),
-          help: t('za.encounters.selectedPlacementHelp'),
-          groups: encounterFieldGroups.filter(({ group }) => group === 'Spawner Slot')
-        },
-        {
-          key: 'population',
-          heading: t('za.spawnSettings.populationGroup'),
-          groups: encounterFieldGroups.filter(({ group }) => group === 'Spawner Population')
+          key: 'spawner',
+          heading: translateLiteral('Spawner'),
+          groups: encounterFieldGroups.filter(({ group }) => group === 'Spawner Slot' || group === 'Spawner Population')
         }
       ].filter(({ groups }) => groups.length > 0)
     : [{ key: 'encounter', heading: undefined, help: undefined, groups: encounterFieldGroups }];
@@ -46089,6 +46244,17 @@ function SelectedEncounterPanel({
       : null;
   const zaAlphaLevelRangeDisplay =
     isZaEncounterTable && encounterSlot ? formatZaAlphaLevelRange(encounterSlot, t) : null;
+  const zaEncounterGroupHelp: Record<string, string> = isZaEncounterTable && encounterSlot ? {
+    'Spawner Slot': [t('za.encounters.selectedPlacementHelp'), t('za.spawnSettings.slotHelp')].join(' '),
+    'Spawner Population': (encounterSlot.appearanceObjectCount ?? 0) > 1
+      ? t('za.spawnSettings.populationHelp.many', { count: encounterSlot.appearanceObjectCount ?? 0 })
+      : t('za.spawnSettings.populationHelp.one'),
+    IVs: t('za.encounters.ivHelp'),
+    Moves: encounterSlot.hasExplicitMoves
+      ? t('za.encounters.movesExplicitHelp')
+      : t('za.encounters.movesAutomaticHelp'),
+    'Strength Multipliers': t('za.encounters.strengthen.help')
+  } : {};
   const canClearEncounterSlot =
     table !== null &&
     encounterSlot !== null &&
@@ -46570,10 +46736,7 @@ function SelectedEncounterPanel({
           ) : null}
           {isZaEncounterTable ? (
             <ZaEncounterGroupBrowser
-              onSelectReference={(tableId, slot) => {
-                onSelectSlot(slot);
-                onSelectTable(tableId);
-              }}
+              onSelectReference={(tableId, slot) => onSelectSlot(slot, true, tableId)}
               pendingRecordIds={getPendingEncounterRecordIds(editSession)}
               projectSlot={projectLinkedEncounterSlot}
               selectedSlot={selectedSlot}
@@ -46690,7 +46853,7 @@ function SelectedEncounterPanel({
               </div>
             ) : null}
 
-            <div className="wild-encounter-workspace">
+            <div className="wild-encounter-workspace" data-encounter-family={encounterSlotLayoutFamily}>
               <section className="wild-encounter-list" aria-label={translateLiteral('Encounter slots')}>
                 <div className="encounter-slot-header wild-encounter-slot-header">
                   <div className="editable-field-label-row">
@@ -46721,6 +46884,7 @@ function SelectedEncounterPanel({
                   <>
                     <div
                       className="wild-encounter-slot-table"
+                      ref={encounterSlotLayoutFamily ? encounterSlotTableRef : undefined}
                       role="group"
                       aria-label="Encounter slot list"
                     >
@@ -46842,7 +47006,7 @@ function SelectedEncounterPanel({
                             <PokemonSprite className="wild-encounter-slot-sprite" editorFamily={editorFamily} form={preview.form}
                               speciesId={preview.speciesId} spriteName={preview.spriteName} name={preview.species} preferStatic />
                             <span className="wild-encounter-slot-species">
-                              <strong>{slotLabel}</strong>
+                              <strong title={encounterSlotLayoutFamily ? slotLabel : undefined}>{slotLabel}</strong>
                               {slotCompletionStatus ? (
                                 <small className={`za-wild-zone-completion-status za-wild-zone-completion-status-${
                                   slot.contributesToWildZoneCompletion ? 'contributing' : 'excluded'
@@ -46926,12 +47090,6 @@ function SelectedEncounterPanel({
                             <div>
                               <dt>Encounter type</dt>
                               <dd>{encounterSlot.encounterKind ?? (encounterSlot.isAlpha ? 'Alpha' : 'Wild')}</dd>
-                            </div>
-                          ) : null}
-                          {isZaEncounterTable && encounterSlot.encounterDataId ? (
-                            <div>
-                              <dt>Encounter data</dt>
-                              <dd>{encounterSlot.encounterDataId}</dd>
                             </div>
                           ) : null}
                           {zaPhaseConditionDisplay ? (
@@ -47036,7 +47194,7 @@ function SelectedEncounterPanel({
                   </>
                 ) : null}
 
-                <div className="editable-field-groups" hidden={!encounterSlot}>
+                <div className={isZaEncounterTable ? 'wild-encounter-za-fields' : 'editable-field-groups'} hidden={!encounterSlot}>
                   {encounterSlot ? (
                     <>
                       {isZaScriptedBossTable ? (
@@ -47155,7 +47313,12 @@ function SelectedEncounterPanel({
                         </EditorFieldGroup>
                       ) : null}
                       {encounterFieldSections.map(({ key, heading, help, groups }) => (
-                        <section className="wild-encounter-field-section" key={key} aria-label={heading}>
+                        <section
+                          aria-label={heading}
+                          className="wild-encounter-field-section"
+                          data-field-scope={isZaEncounterTable ? key : undefined}
+                          key={key}
+                        >
                           {heading && key === 'shared' ? (
                             <div className="editable-field-label-row wild-encounter-scope-heading">
                               <h5>{heading}</h5>
@@ -47165,25 +47328,16 @@ function SelectedEncounterPanel({
                           <div className="wild-encounter-field-grid">
                             {groups.map((group) => (
                               <EditorFieldGroup
-                                className={`editable-field-group ${
-                                  isZaEncounterTable &&
-                                  (group.group === 'IVs' ||
-                                    group.group === 'Moves' ||
-                                    group.group === 'Strength Multipliers')
-                                    ? 'za-encounter-field-group-wide'
-                                    : ''
-                                }`}
+                                className="editable-field-group"
                                 key={group.group}
-                                label={group.group === 'Spawner Slot'
-                                  ? (isZaEncounterTable ? t('za.spawnSettings.slotGroup') : translateLiteral('Lot weight'))
-                                  : group.group === 'Spawner Population'
-                                    ? t('za.spawnSettings.populationGroup')
-                                    : group.group === 'Strength Multipliers'
-                                      ? t('za.encounters.strengthen.heading')
-                                      : translateLiteral(group.group)}
-                                headingValue={key === 'slot' && heading && help ? <ContextHelp label={heading}>{help}</ContextHelp> : null}
+                                label={group.label}
+                                headingValue={zaEncounterGroupHelp[group.group] ? (
+                                  <ContextHelp label={group.label}>{zaEncounterGroupHelp[group.group]}</ContextHelp>
+                                ) : null}
                               >
-                                <div className="editable-field-grid">
+                                <div className={isZaEncounterTable && group.group === 'IVs'
+                                  ? 'editable-field-grid wild-encounter-iv-fields'
+                                  : 'editable-field-grid'}>
                                   {group.fields.map((field) => {
                                     const currentValue = getEditableEncounterFieldValue(
                                       encounterSlot,
@@ -47231,6 +47385,8 @@ function SelectedEncounterPanel({
                                         helpGame={editorFamily}
                                         idPrefix="encounter-field"
                                         key={field.field}
+                                        showInlineDisabledReason={!isZaEncounterTable ||
+                                          (field.field !== encounterFormFieldName && !isPokemonIvStatField(field.field))}
                                         onChange={(value) => {
                                           if (!encounterDraftKey) {
                                             return;
@@ -47353,28 +47509,11 @@ function SelectedEncounterPanel({
                                     );
                                   })}
                                 </div>
-                                {group.group === 'Spawner Slot' && isZaEncounterTable ? (
+                                {group.group === 'Spawner Population' && hasInvalidZaAppearanceCountPair ? (
                                   <div className="field-group-action-row za-spawner-field-note">
-                                    <small className="editable-field-status">
-                                      {t('za.spawnSettings.slotHelp')}
+                                    <small className="editable-field-error">
+                                      {t('za.spawnSettings.minExceedsMaxError')}
                                     </small>
-                                  </div>
-                                ) : null}
-                                {group.group === 'Spawner Population' && isZaEncounterTable ? (
-                                  <div className="field-group-action-row za-spawner-field-note">
-                                    <small className="editable-field-status">
-                                      {encounterSlot &&
-                                      (encounterSlot.appearanceObjectCount ?? 0) > 1
-                                        ? t('za.spawnSettings.populationHelp.many', {
-                                            count: encounterSlot.appearanceObjectCount ?? 0
-                                          })
-                                        : t('za.spawnSettings.populationHelp.one')}
-                                    </small>
-                                    {hasInvalidZaAppearanceCountPair ? (
-                                      <small className="editable-field-error">
-                                        {t('za.spawnSettings.minExceedsMaxError')}
-                                      </small>
-                                    ) : null}
                                   </div>
                                 ) : null}
                                 {group.group === 'Levels' ? (
@@ -47473,26 +47612,11 @@ function SelectedEncounterPanel({
                                     ) : null}
                                   </div>
                                 ) : null}
-                                {group.group === 'Moves' && isZaEncounterTable ? (
+                                {group.group === 'IVs' && isZaEncounterTable &&
+                                getPokemonInstanceIvStatDisabledReason(ivFieldNames[0], encounterFields, selectedPlacementDrafts) ? (
                                   <div className="field-group-action-row za-spawner-field-note">
                                     <small className="editable-field-status">
-                                      {encounterSlot.hasExplicitMoves
-                                        ? t('za.encounters.movesExplicitHelp')
-                                        : t('za.encounters.movesAutomaticHelp')}
-                                    </small>
-                                  </div>
-                                ) : null}
-                                {group.group === 'IVs' && isZaEncounterTable ? (
-                                  <div className="field-group-action-row za-spawner-field-note">
-                                    <small className="editable-field-status">
-                                      {t('za.encounters.ivHelp')}
-                                    </small>
-                                  </div>
-                                ) : null}
-                                {group.group === 'Strength Multipliers' && isZaEncounterTable ? (
-                                  <div className="field-group-action-row za-spawner-field-note">
-                                    <small className="editable-field-status">
-                                      {t('za.encounters.strengthen.help')}
+                                      {translateLiteral(pokemonInstanceIvLockReason)}
                                     </small>
                                   </div>
                                 ) : null}
@@ -47560,6 +47684,12 @@ function SelectedEncounterPanel({
                             <span>{t('za.encounters.advanced.readOnly')}</span>
                           </div>
                           <dl className="za-encounter-advanced-grid">
+                            {encounterSlot.encounterDataId ? (
+                              <div className="za-encounter-advanced-wide">
+                                <dt>{translateLiteral('Encounter data')}</dt>
+                                <dd>{encounterSlot.encounterDataId}</dd>
+                              </div>
+                            ) : null}
                             <div>
                               <dt>{t('za.encounters.advanced.talentScale')}</dt>
                               <dd>
@@ -51166,6 +51296,25 @@ function BehaviorSection({
 }) {
   const { translateLiteral } = useLocalization();
   const normalizedSearch = searchText.trim().toLocaleLowerCase();
+  const duplicateRows = useMemo(() => {
+    const keys = new Map<string, { firstIndex: number; count: number }>();
+    for (const entry of workflow?.entries ?? []) {
+      const key = `${entry.speciesId}:${entry.form}`;
+      const match = keys.get(key);
+      keys.set(key, {
+        firstIndex: Math.min(entry.index, match?.firstIndex ?? entry.index),
+        count: (match?.count ?? 0) + 1
+      });
+    }
+    return keys;
+  }, [workflow?.entries]);
+  const getDuplicateStatus = (entry: BehaviorEntryRecord) => {
+    const match = duplicateRows.get(`${entry.speciesId}:${entry.form}`);
+    if (!match || match.count < 2) {
+      return null;
+    }
+    return entry.index === match.firstIndex ? 'First matching row' : 'Shadowed by earlier row';
+  };
   const filteredEntries =
     workflow?.entries.filter((entry) => {
       if (!normalizedSearch) {
@@ -51179,10 +51328,11 @@ function BehaviorSection({
           (candidate) => candidate.value === fieldValue.value
         );
         const hasLocalizedOption =
-          field?.field === 'behavior' || field?.field === 'form';
+          field?.field === 'behavior' || field?.field === 'form' || field?.field === 'field25';
 
         return [
           fieldValue.field,
+          field ? translateLiteral(field.label) : '',
           fieldValue.value,
           option?.label ?? '',
           hasLocalizedOption && option ? translateLiteral(option.label) : ''
@@ -51193,6 +51343,7 @@ function BehaviorSection({
         entry.behavior,
         entry.behaviorLabel,
         translateLiteral(entry.behaviorLabel),
+        translateLiteral(getDuplicateStatus(entry) ?? ''),
         entry.form.toString(),
         formatBehaviorSpecies(entry),
         formatBehaviorNumber(entry.grassShakeRadius),
@@ -51239,7 +51390,7 @@ function BehaviorSection({
           <SelectedBehaviorPanel
             browser={<div className="raid-rewards-table" role="table" aria-label={translateLiteral('Behavior entries')}>
               <div className="raid-rewards-row raid-rewards-row-heading" role="row">
-                {['Pokemon', 'Behavior', 'Hitbox radius', 'Grass shake radius', 'Status'].map(label =>
+                {['Pokemon', 'Default AI Profile', 'Base Encounter Radius', 'Follower Model Scale (%)', 'Status'].map(label =>
                   <span role="columnheader" key={label}>{translateLiteral(label)}</span>)}
               </div>
               <VirtualTableBody items={filteredEntries} getKey={entry => entry.entryId} resetKey={normalizedSearch}
@@ -51250,7 +51401,12 @@ function BehaviorSection({
                   <span role="cell">{translateLiteral(entry.behaviorLabel)}</span>
                   <span role="cell">{formatBehaviorNumber(entry.hitboxRadius)}</span>
                   <span role="cell">{formatBehaviorNumber(entry.grassShakeRadius)}</span>
-                  <span role="cell">{pendingBehaviorEntryIds.has(entry.entryId) ? translateLiteral('Pending changes') : '—'}</span>
+                  <span role="cell">
+                    {[getDuplicateStatus(entry), pendingBehaviorEntryIds.has(entry.entryId) ? 'Pending changes' : null]
+                      .filter((status): status is string => status !== null)
+                      .map(status => translateLiteral(status))
+                      .join(', ') || '—'}
+                  </span>
                 </InteractiveTableRow>} />
               {!filteredEntries.length ? <p className="empty-copy">{translateLiteral('No matching behavior entries.')}</p> : null}
             </div>}
@@ -51287,6 +51443,7 @@ function BehaviorSection({
             onStart={onStartEditSession}
           />}
             canEditBehavior={canEditBehavior}
+            duplicateStatus={selectedEntry ? getDuplicateStatus(selectedEntry) : null}
             editSession={editSession}
             entry={selectedEntry}
             fields={workflow.fields}
@@ -51308,6 +51465,7 @@ function BehaviorSection({
 
 function SelectedBehaviorPanel({
   browser, browserControls, sessionBar, canEditBehavior,
+  duplicateStatus,
   editSession,
   entry,
   fields,
@@ -51319,6 +51477,7 @@ function SelectedBehaviorPanel({
   browserControls: ReactNode;
   sessionBar: ReactNode;
   canEditBehavior: boolean;
+  duplicateStatus: string | null;
   editSession: EditSession | null;
   entry: BehaviorEntryRecord | null;
   fields: BehaviorField[];
@@ -51497,6 +51656,9 @@ function SelectedBehaviorPanel({
       </EditorWorkspaceHeader>
       {entry ? <EditorWorkspaceHeader afterBrowser>
         <EditorRecordHeading name={formatBehaviorSpecies(entry)} id={entry.index} />
+        {duplicateStatus ? <p className="field-note">
+          {translateLiteral(duplicateStatus)}. {translateLiteral('The game uses the first row matching this species and form.')}
+        </p> : null}
       </EditorWorkspaceHeader> : null}
       {entry ? behaviorFieldGroups.map(group => <EditorWorkspaceSection
         key={group.group} id={group.group} label={translateLiteral(group.group)}
@@ -51518,9 +51680,7 @@ function SelectedBehaviorPanel({
                       );
                       const isDirty = draftValue !== currentValue;
                       const isInvalid =
-                        !field.isReadOnly &&
-                        isDirty &&
-                        draftState.normalizedValue === null;
+                        behaviorDraftSummary.invalidFields.some((issue) => issue.field === field.field);
                       const isChanged =
                         !field.isReadOnly && isDirty && draftState.normalizedValue !== null;
                       const isDisabled =
@@ -51530,7 +51690,9 @@ function SelectedBehaviorPanel({
                       const statusText = field.isReadOnly
                         ? field.description || 'Read-only'
                         : isInvalid
-                          ? getBehaviorFieldValidationText(field, fieldOptions, draftValue)
+                          ? draftState.normalizedValue === null
+                            ? getBehaviorFieldValidationText(field, fieldOptions, draftValue)
+                            : 'Maximum wait must be greater than minimum wait.'
                           : isChanged
                             ? 'Changed'
                             : null;
@@ -51563,7 +51725,7 @@ function SelectedBehaviorPanel({
                               ariaLabel={localizedBehaviorFieldLabel}
                               data-km-source-site="behavior-field-option"
                               data-localization-ignore={
-                                field.field === 'behavior' || field.field === 'form'
+                                field.field === 'behavior' || field.field === 'form' || field.field === 'field25'
                                   ? undefined
                                   : 'true'
                               }
@@ -51571,7 +51733,7 @@ function SelectedBehaviorPanel({
                               id={`behavior-field-${field.field}`}
                               isFiniteCatalog
                               localizeOptions={
-                                field.field === 'behavior' || field.field === 'form'
+                                field.field === 'behavior' || field.field === 'form' || field.field === 'field25'
                               }
                               onChange={(value) => handleBehaviorDraftChange(field, value)}
                               options={addBehaviorDraftFallbackOption(
@@ -51618,11 +51780,11 @@ function SelectedBehaviorPanel({
               <dd data-localization-ignore="true">{formatBehaviorSpecies(entry)}</dd>
             </div>
             <div>
-              <dt>{translateLiteral('Behavior')}</dt>
+              <dt>{translateLiteral('Default AI Profile')}</dt>
               <dd>{translateLiteral(entry.behaviorLabel)}</dd>
             </div>
             <div>
-              <dt>{translateLiteral('Model anchor')}</dt>
+              <dt>{translateLiteral('Effect Attachment Node')}</dt>
               <dd data-localization-ignore={entry.modelPart ? 'true' : undefined}>
                 {entry.modelPart || translateLiteral('n/a')}
               </dd>
@@ -57417,6 +57579,7 @@ export type PendingEditContext = {
   titanSwapperWorkflow?: TitanSwapperWorkflow | null;
   summaryStatsWorkflow?: SummaryStatsWorkflow | null;
   angeFightWorkflow: AngeFightWorkflow | null;
+  mainMission20Workflow: MainMission20Workflow | null;
   bagHookWorkflow: BagHookWorkflow | null;
   catchCapWorkflow: CatchCapWorkflow | null;
   dynamaxAdventuresWorkflow: DynamaxAdventuresWorkflow | null;
@@ -65394,21 +65557,12 @@ function groupBehaviorFields(fields: BehaviorField[]) {
   }
 
   return groups
-    .map((group, index) => ({ ...group, index }))
-    .sort((left, right) => {
-      const leftIsBehavior = left.group === 'Behavior';
-      const rightIsBehavior = right.group === 'Behavior';
-
-      if (leftIsBehavior !== rightIsBehavior) {
-        return leftIsBehavior ? -1 : 1;
-      }
-
-      return left.index - right.index;
-    })
-    .map((orderedGroup) => ({
-      group: orderedGroup.group,
-      fields: orderedGroup.fields
-    }));
+    .map((group) => ({
+      group,
+      order: group.group === 'Behavior' ? 0 : group.fields.some((field) => !field.isReadOnly) ? 1 : 2
+    }))
+    .sort((left, right) => left.order - right.order)
+    .map(({ group }) => group);
 }
 
 function createBehaviorDraftDefaults(fields: BehaviorField[], entry: BehaviorEntryRecord) {
@@ -65548,6 +65702,17 @@ function getBehaviorDraftSummary(
         label: field.label,
         value: draftState.normalizedValue
       });
+    }
+  }
+
+  const changedMaximum = changedFields.find((change) => change.field === 'field39');
+  const changedMinimum = changedFields.find((change) => change.field === 'field40');
+  const changedWait = changedMaximum ?? changedMinimum;
+  if (changedWait && !invalidFields.some((issue) => issue.field === 'field39' || issue.field === 'field40')) {
+    const maximum = Number(changedMaximum?.value ?? getBehaviorEntryFieldValue(entry, 'field39'));
+    const minimum = Number(changedMinimum?.value ?? getBehaviorEntryFieldValue(entry, 'field40'));
+    if (!(Math.trunc(maximum) > Math.trunc(minimum))) {
+      invalidFields.push(changedWait);
     }
   }
 
