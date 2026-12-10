@@ -26,12 +26,13 @@ type Props = {
   isEditing: boolean; isEditStarting: boolean; isStaging: boolean; isLoading: boolean;
   onStartEditSession: () => void; onCancelEditSession: (discard: () => void) => void;
   onStage: (catalog: CustomGiftCatalog) => Promise<boolean>; onDirtyStateChange: (dirty: boolean) => void;
+  onCheckIntegrity: () => Promise<boolean>;
   onRefresh: () => void; panelOutput: WorkflowPanelOutput;
   renderPokemonFields: (props: CustomGiftFieldRenderProps) => ReactNode;
 };
 
 export function CustomGiftSection({ mode, workflow, session, isEditing, isEditStarting, isStaging, isLoading,
-  onStartEditSession, onCancelEditSession, onStage, onDirtyStateChange, onRefresh, panelOutput, renderPokemonFields }: Props) {
+  onStartEditSession, onCancelEditSession, onStage, onCheckIntegrity, onDirtyStateChange, onRefresh, panelOutput, renderPokemonFields }: Props) {
   const { t, translateLiteral } = useLocalization();
   const pending = getCustomGiftPendingCatalog(session);
   const clean = pending ?? workflow?.catalog ?? null;
@@ -40,8 +41,10 @@ export function CustomGiftSection({ mode, workflow, session, isEditing, isEditSt
   const [selection, setSelection] = useState<number | null>(null);
   const [badges, setBadges] = useState(0);
   const [failed, setFailed] = useState(false);
+  const [integrityChecked, setIntegrityChecked] = useState(false);
   const revision = useRef(0);
   const desired = draft ?? clean;
+  const moduleConflict = workflow?.diagnostics.some(diagnostic => diagnostic.code === 'KM-SWSH-CUSTOM-GIFTS-MODULE-CONFLICT') === true;
   const fields = workflow?.editableFields ?? [];
   const canEdit = isEditing && workflow?.canEdit === true && desired !== null;
   const selectedPool = desired?.royalPools.find(pool => pool.badges === badges);
@@ -59,8 +62,11 @@ export function CustomGiftSection({ mode, workflow, session, isEditing, isEditSt
       || field.maximumValue !== null && Number(raw) > field.maximumValue;
   }));
   const invalid = parsed?.success === false || invalidNumeric;
-  const needsRepair = workflow?.needsRepair === true && pending === null;
-  const dirty = draft !== null && JSON.stringify(draft) !== JSON.stringify(clean) || invalidNumeric || isEditing && needsRepair;
+  const configuredMode = workflow?.catalog?.mode;
+  const managesConfiguredMode = configuredMode === mode || configuredMode === 'none';
+  const needsRepair = workflow?.needsRepair === true && managesConfiguredMode && pending === null;
+  const dirty = draft !== null && JSON.stringify(draft) !== JSON.stringify(clean) || invalidNumeric;
+  const canCheckIntegrity = canEdit && managesConfiguredMode && !dirty && !pending && !isStaging && !isLoading;
   useEffect(() => { onDirtyStateChange(dirty); }, [dirty, onDirtyStateChange]);
   useEffect(() => () => onDirtyStateChange(false), [onDirtyStateChange]);
   usePublishCommonEditorError({ domain: 'workflow.customGifts', field: 'catalog',
@@ -68,6 +74,7 @@ export function CustomGiftSection({ mode, workflow, session, isEditing, isEditSt
   const edit = (change: (catalog: CustomGiftCatalog) => CustomGiftCatalog) => {
     if (!canEdit || !desired) return;
     revision.current += 1; setDraft(change(desired)); setFailed(false);
+    setIntegrityChecked(false);
   };
   const editPokemon = (change: (pokemon: CustomGiftPokemon) => CustomGiftPokemon) => {
     if (!selected) return;
@@ -97,6 +104,15 @@ export function CustomGiftSection({ mode, workflow, session, isEditing, isEditSt
     try {
       if (!await onStage(parsed.data)) { setFailed(true); return; }
       if (revision.current === submitted) { setDraft(null); setNumericDrafts({}); }
+    } catch { setFailed(true); }
+  };
+  const checkIntegrity = async () => {
+    if (!canCheckIntegrity) return;
+    setFailed(false);
+    setIntegrityChecked(false);
+    try {
+      if (await onCheckIntegrity()) setIntegrityChecked(true);
+      else setFailed(true);
     } catch { setFailed(true); }
   };
   const add = () => {
@@ -157,23 +173,27 @@ export function CustomGiftSection({ mode, workflow, session, isEditing, isEditSt
           <p>{t('customGifts.exclusive')}</p>
           {mode === 'royal' ? <p>{t('customGifts.oddsHelp')}</p> : null}
         </ContextHelp>
-        <button className="secondary-button compact-button" type="button" onClick={onRefresh} disabled={isLoading || isStaging}>
+        <button className="secondary-button compact-button" type="button" onClick={() => { setIntegrityChecked(false); onRefresh(); }}
+          disabled={isLoading || isStaging}>
           <RefreshCw size={16} aria-hidden="true" /><span>{translateLiteral('Refresh')}</span></button>
       </div>
       <RecordEditorWorkspace id={`customGifts:${mode}`} className="custom-gifts-layout" initialSection="pokemon"
         sessionBar={<>
       <EditorSessionBar canEdit={workflow?.canEdit === true} isEditing={isEditing} isStarting={isEditStarting}
-        label={title} onStart={onStartEditSession} readOnlyReason={t('customGifts.readOnly')} />
+        label={title} onStart={onStartEditSession}
+        readOnlyReason={t(moduleConflict ? 'customGifts.diagnostic.moduleConflict' : 'customGifts.readOnly')} />
       {isEditing ? <EditorSessionBarActions>
         <button className="primary-button" type="button" disabled={!canEdit || !dirty || invalid || isStaging} onClick={() => void stage()}>
           <Save size={16} aria-hidden="true" /><span>{translateLiteral(isStaging ? 'Staging' : 'Stage')}</span></button>
+        <button className="secondary-button" type="button" disabled={!canCheckIntegrity} onClick={() => void checkIntegrity()}>
+          {t('restoration.checkIntegrity')}</button>
         <button className="danger-button" type="button" disabled={isStaging} onClick={() => onCancelEditSession(() => {
-          revision.current += 1; setDraft(null); setNumericDrafts({}); setFailed(false);
+          revision.current += 1; setDraft(null); setNumericDrafts({}); setFailed(false); setIntegrityChecked(false);
         })}><X size={16} aria-hidden="true" /><span>{translateLiteral('Cancel')}</span></button>
         <span className="draft-action-summary">{t(dirty ? 'customGifts.draft' : pending ? 'customGifts.staged' : 'customGifts.clean')}</span>
       </EditorSessionBarActions> : null}
         </>}
-        browserControls={<>
+        browserControls={desired ? <>
           <div className="custom-gifts-controls">
       <div className="custom-gifts-installation">
         <label className="custom-gifts-install"><input type="checkbox" checked={desired?.mode === mode} disabled={!canEdit}
@@ -183,7 +203,9 @@ export function CustomGiftSection({ mode, workflow, session, isEditing, isEditSt
 
         <p role="status">{t('customGifts.current', { editor: t(workflow?.installedMode === 'royal' ? 'customGifts.royalTitle'
           : workflow?.installedMode === 'mystery' ? 'customGifts.mysteryTitle' : 'customGifts.none') })}</p>
-        {needsRepair ? <p className="field-warning" role="status">{t('customGifts.repair')}</p> : null}
+        {needsRepair && !moduleConflict ? <p className="field-warning" role="status">{t('customGifts.repair')}</p> : null}
+        {integrityChecked && !needsRepair ? <p role="status">
+          {t(pending ? 'customGifts.repairStaged' : 'customGifts.integrityCurrent')}</p> : null}
       </div>
 
             <button type="button" className="secondary-button compact-button" disabled={addDisabled} onClick={add}>
@@ -201,8 +223,8 @@ export function CustomGiftSection({ mode, workflow, session, isEditing, isEditSt
       </div> : null}
 
           {isEditing && invalid ? <p className="editable-field-error" role="status">{t('customGifts.invalid')}</p> : null}
-        </>}
-        browser={<EditorRecordTable label={title} identityLabel={translateLiteral('Gift')} rows={entries}
+        </> : null}
+        browser={desired ? <EditorRecordTable label={title} identityLabel={translateLiteral('Gift')} rows={entries}
           rowId={entry => String(entry.key)} identity={giftName} selection={selected ? String(selected.key) : undefined}
           onSelect={entry => setSelection(entry.key)} empty={t('customGifts.empty')}
           columns={[
@@ -212,7 +234,7 @@ export function CustomGiftSection({ mode, workflow, session, isEditing, isEditSt
               { id: 'code', label: t('customGifts.code'),
                 value: entry => desired?.codeGifts.find(gift => gift.claimId === entry.key)?.code }
           ]}
-        />}>
+        /> : workflow ? <p role="status">{t('customGifts.catalogUnavailable')}</p> : null}>
         {selected ? <>
           <EditorWorkspaceHeader afterBrowser>
             <div className="editor-record-context">
@@ -259,7 +281,7 @@ export function CustomGiftSection({ mode, workflow, session, isEditing, isEditSt
 
             </EditorDetailGroup>
           </EditorWorkspaceSection>
-        </> : <p>{t('customGifts.select')}</p>}
+        </> : desired ? <p>{t('customGifts.select')}</p> : null}
       </RecordEditorWorkspace>
     </section>
     <WorkflowPanelOutputSections output={panelOutput} workflowDiagnostics={workflow?.diagnostics ?? []} />

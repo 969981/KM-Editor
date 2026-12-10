@@ -4,6 +4,7 @@ using KM.Core.Diagnostics;
 using KM.Core.Editing;
 using KM.Core.Files;
 using KM.Core.Projects;
+using KM.SwSh.CustomGifts;
 using KM.SwSh.Editing;
 using KM.SwSh.Restoration;
 using KM.Api.Bridge;
@@ -20,6 +21,7 @@ namespace KM.Tools.Bridge;
 public sealed partial class ProjectBridgeDispatcher
 {
     private readonly SwShRestorationPreparationJobs restorationJobs = new();
+    private readonly SwShRestorationService restorationService = new();
 
     private static IDisposable? OpenRestorationReadScope(string json, ProjectGame? game)
     {
@@ -51,9 +53,10 @@ public sealed partial class ProjectBridgeDispatcher
         var dto = sessionJson.Deserialize<EditSessionDto>(RequestSerializerOptions);
         if (dto is null) return null;
         var session = EditSessionBridgeMapper.ToCore(dto);
-        if (!HasRestoration(session)) return null;
+        if (!session.PendingEdits.Any(e => e.Domain == SwShRestorationDefinitions.Domain && !SwShRestorationService.IsIntegrityRepair(e)))
+            return null;
         var paths = ProjectBridgeMapper.ToCore(pathsJson.Deserialize<ProjectPathsDto>(RequestSerializerOptions)!);
-        var preview = new SwShRestorationService().Preview(paths, session);
+        var preview = restorationService.Preview(paths, session);
         var view = new SwShRestorationView(paths);
         try
         {
@@ -172,7 +175,7 @@ public sealed partial class ProjectBridgeDispatcher
         var cleanupDiagnostics = CleanupRemovedRestoration(paths).Select(ProjectBridgeMapper.ToDto).ToArray();
         var catalog = SwShRestorationCatalog.Discover(paths);
         var pending = session?.PendingEdits ?? [];
-        var intents = pending.Where(e => e.Domain == SwShRestorationDefinitions.Domain && !SwShRestorationService.IsExecutableRepair(e)).ToDictionary(e => e.RecordId!,
+        var intents = pending.Where(e => e.Domain == SwShRestorationDefinitions.Domain && !SwShRestorationService.IsIntegrityRepair(e)).ToDictionary(e => e.RecordId!,
             e => JsonSerializer.Deserialize<SwShRestorationIntent>(e.NewValue!)!);
         return new(paths.SelectedGame is ProjectGame.Sword or ProjectGame.Shield && !string.IsNullOrWhiteSpace(paths.OutputRootPath)
             && catalog.UnavailableReason is null, catalog.Revision + ":" + state.Hash,
@@ -203,6 +206,12 @@ public sealed partial class ProjectBridgeDispatcher
         };
     }
     private static bool HasRestoration(EditSession session) => session.PendingEdits.Any(e => e.Domain == SwShRestorationDefinitions.Domain);
+    // Gift edits can share the verified transaction with integrity repairs because the repairs leave the roster unchanged.
+    private static bool RequiresRestorationBatch(EditSession session) =>
+        HasRestoration(session)
+        && (!session.PendingEdits.Any(e => e.Domain == SwShCustomGiftService.Domain)
+            || session.PendingEdits.Any(e => e.Domain != SwShCustomGiftService.Domain && !SwShRestorationService.IsIntegrityRepair(e)));
+
     private sealed record RestorationBatch(ChangePlan Plan, SwShRestorationPreview? Output);
 
     private ChangePlan CreateRestorationBatchPlan(ProjectPaths paths, EditSession session) => PrepareRestorationBatch(paths, session).Plan;
@@ -281,11 +290,12 @@ public sealed partial class ProjectBridgeDispatcher
             RestorationBatch CapturePlan(SwShRestorationPreview preview)
             {
                 var originalSources = RebaseRestorationSources(paths, preview.Sources);
-                var executableOnly = preview.StateHash is null;
+                var repairOnly = preview.StateHash is null;
                 var writes = preview.Files.Keys.Order(StringComparer.Ordinal).Select(p => new PlannedFileWrite(p,
-                    executableOnly || p == SwShRestorationComposer.PersonalPath ? originalSources : [],
+                    repairOnly || p == SwShRestorationComposer.PersonalPath || p == SwShRestorationAbilityRuntime.ModulePath
+                        ? originalSources : [],
                     File.Exists(Path.Combine(paths.OutputRootPath!, p)),
-                    executableOnly ? SwShRestorationService.ExecutableRepairSummary(session.PendingEdits)
+                    repairOnly ? SwShRestorationService.IntegrityRepairSummary(session.PendingEdits)
                         : "Apply Pokemon restoration and dependent editor changes together.")).ToArray();
                 var combined = SwShChangePlanSourceGuard.Capture(paths, new(session.Id, writes, []) { EffectivePendingEdits = session.PendingEdits }, preserveExplicitSourceLayers: true);
                 return new(combined, preview with { Sources = originalSources });
@@ -301,7 +311,7 @@ public sealed partial class ProjectBridgeDispatcher
 
     private static bool IsEnable(PendingEdit edit)
     {
-        if (SwShRestorationService.IsExecutableRepair(edit)) return true;
+        if (SwShRestorationService.IsIntegrityRepair(edit)) return true;
         var intent = JsonSerializer.Deserialize<SwShRestorationIntent>(edit.NewValue!)
             ?? throw new InvalidDataException("Restoration selection is missing.");
         return intent.Enabled || intent.UpdateAssets;
@@ -311,7 +321,8 @@ public sealed partial class ProjectBridgeDispatcher
         .Where(s => s.Layer != ProjectFileLayer.Pending)
         .SelectMany(s =>
         {
-            if (s.Layer == ProjectFileLayer.Generated) return Array.Empty<ProjectFileReference>();
+            if (s.Layer == ProjectFileLayer.Generated)
+                return SwShRestorationService.IsAbilityRuntimeDependency(s) ? new[] { s } : Array.Empty<ProjectFileReference>();
             var native = s.RelativePath.StartsWith("romfs/", StringComparison.Ordinal)
                 ? Path.Combine(paths.BaseRomFsPath!, s.RelativePath[6..])
                 : s.RelativePath.StartsWith("exefs/", StringComparison.Ordinal) && paths.BaseExeFsPath is not null
