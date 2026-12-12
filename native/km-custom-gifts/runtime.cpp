@@ -15,6 +15,7 @@ void (*volatile initialization_anchor)() = &km_runtime_initialize;
 uintptr_t main_base;
 int edition_delta;
 uintptr_t custom_request;
+bool royal_pickup_started;
 using RandomBytes = void (*)(void*, size_t);
 RandomBytes random_bytes;
 uint8_t working_card[720];
@@ -102,6 +103,15 @@ constexpr size_t RequestedScreen = 0x64;
 constexpr size_t PreviousScreen = 0x6C;
 constexpr size_t CloseRequested = 0x70;
 constexpr size_t CheckCommunication = 0x544;
+constexpr uintptr_t PickupPreview = 0x1014530;
+constexpr uintptr_t PickupGiftCount = 0x1013F00;
+constexpr uintptr_t SetPickupPhase = 0x1013C20;
+constexpr uintptr_t LeavePickup = 0x1013D80;
+constexpr size_t PickupPreviewSlot = 0x68;
+constexpr size_t PickupRequest = 0x88;
+constexpr size_t PickupList = 0x1E0;
+constexpr size_t SelectedGiftIndex = 0x640;
+constexpr uint32_t ConfirmPickup = 2;
 
 bool IsCustomReceiver(uintptr_t request) {
     return request && request == custom_request;
@@ -119,8 +129,10 @@ int UpdateGiftScreen(uintptr_t state) {
     if (suppressed_check) check = 0;
     const int result = Native<int>(0xEF5520, state);
     if (suppressed_check) check = suppressed_check;
+    // The game closes Local Pickup to play the delivery animation, then resumes
+    // with Receive Complete on the same request. Keep that resume path offline.
     if (IsCustomReceiver(request) && (Request(state, GiftRootRequest) != request
-        || Field<uint8_t>(request, CloseRequested))) custom_request = 0;
+        || (screen != LocalPickup && Field<uint8_t>(request, CloseRequested)))) custom_request = 0;
     return result;
 }
 
@@ -137,6 +149,7 @@ GiftScreenReference CreateGiftScreen(uintptr_t state, uintptr_t previous_child) 
         if (screen == GetMethod && previous == GiftMenu) {
             screen = SerialReceiver;
             custom_request = request;
+            royal_pickup_started = false;
         } else if (IsCustomReceiver(request)) {
             // The stock method menu lets players check local history and choose official gift methods.
             if (screen == GiftMenu) screen = GetMethod;
@@ -251,6 +264,26 @@ void Change(uintptr_t state, uint32_t next) {
     }
     Native<void>(0x1008540, state, next);
 }
+void BeginLocalPickup(uintptr_t state) {
+    if (!IsCustomReceiver(Request(state, PickupRequest))) {
+        Native<void>(PickupPreview, state);
+        return;
+    }
+    // The native eligibility dialog sends pickup back to its initial phase.
+    // Return to the method menu after the dialog instead of confirming again.
+    if (royal_pickup_started) {
+        Native<void>(LeavePickup, state, GetMethod);
+        return;
+    }
+    if (Native<uint32_t>(PickupGiftCount, state) != 1) {
+        Native<void>(PickupPreview, state);
+        return;
+    }
+    royal_pickup_started = true;
+    // Select the imported Royal Gift and let the native confirmation check eligibility and start delivery.
+    Field<uint32_t>(Field<uintptr_t>(state, PickupList), SelectedGiftIndex) = 0;
+    Native<void>(SetPickupPhase, state, ConfirmPickup);
+}
 void ShowFailure(uintptr_t state, uint32_t message) {
     // The native dialog copies this small callback and returns through the ordinary receiver exit.
     uintptr_t callback[] = {
@@ -322,6 +355,14 @@ extern "C" void km_runtime_initialize() {
             || Field<uintptr_t>(serial_table, 0x90) != main_base + 0x1009000 + edition_delta
             || Field<uintptr_t>(root_table, 0x50) != main_base + 0xEF5520 + edition_delta
             || Field<uintptr_t>(root_table, 0xD0) != main_base + 0xFE6F80 + edition_delta) return;
+        if (Read32(catalog + 16) == 2) {
+            const auto pickup_table = Field<uintptr_t>(main_base, 0x26249A8) + 0x10;
+            const auto preview_slot = pickup_table + PickupPreviewSlot;
+            if (pickup_table != main_base + 0x2575B50 || pickup_table < module.data_base
+                || preview_slot + sizeof(uintptr_t) > module.data_base + module.data_size
+                || Field<uintptr_t>(preview_slot) != main_base + PickupPreview + edition_delta) return;
+            Field<uintptr_t>(preview_slot) = reinterpret_cast<uintptr_t>(&BeginLocalPickup);
+        }
         Field<uintptr_t>(serial_table, 0x98) = reinterpret_cast<uintptr_t>(&Change);
         Field<uintptr_t>(serial_table, 0x90) = reinterpret_cast<uintptr_t>(&Receive);
         Field<uintptr_t>(root_table, 0x50) = reinterpret_cast<uintptr_t>(&UpdateGiftScreen);
