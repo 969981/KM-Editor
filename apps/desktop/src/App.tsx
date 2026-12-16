@@ -260,6 +260,8 @@ import {
   findScriptedBossProfile,
   getScriptedBossMoveCompatibility,
   getScriptedBossMoveSearchValues,
+  bossChoice,
+  bossOptions,
   ScriptedBossEncounterActions,
   ScriptedBossMoveControllerAvailability,
   ScriptedBossMoveOwnership
@@ -494,6 +496,8 @@ import { ObedienceSection } from './features/obedience/ObedienceSection';
 import { RaidDensSection } from './features/raid-dens/RaidDensSection';
 import { PokeJobsSection } from './features/poke-jobs/PokeJobsSection';
 import { YCommSection } from './features/y-comm/YCommSection';
+import { ZaMysteryGiftSection } from './features/custom-gifts/ZaMysteryGiftSection';
+import { getPendingZaGifts, type ZaGiftChange } from './bridge/zaGiftContracts';
 import { CustomGiftSection, type CustomGiftFieldRenderProps } from './features/custom-gifts/CustomGiftSection';
 import { customGiftFieldValue } from './features/custom-gifts/customGiftFields';
 import { getCustomGiftPendingCatalog, customGiftCatalogMatches, type CustomGiftCatalog, type CustomGiftWorkflow } from './bridge/customGiftContracts';
@@ -10740,7 +10744,7 @@ export function App({
       () => generation === royalGiftGenerationRef.current);
   };
 
-  const handleStageCustomGifts = async (section: 'mysteryGift' | 'royalGift', catalog?: CustomGiftCatalog) => {
+  const handleStageCustomGifts = async (section: 'mysteryGift' | 'royalGift', catalog?: CustomGiftCatalog, za?: ZaGiftChange) => {
     const activeSession = getEditSessionForSection(section);
     if (!activeSession) return false;
     let accepted = false;
@@ -10752,22 +10756,23 @@ export function App({
     try {
       await runEditSessionMutation(async session => {
         const request = { paths: createProjectPaths(draftPaths), session };
-        const response = await bridge.stageCustomGifts(catalog ? { ...request, catalog } : { ...request, checkIntegrity: true });
+        const response = await bridge.stageCustomGifts(za ? { ...request, za } : catalog ? { ...request, catalog } : { ...request, checkIntegrity: true });
         const acknowledged = getCustomGiftPendingCatalog(response.session);
         const matches = response.workflow.canEdit && response.session.sessionId === activeSession.sessionId
+          && (!za || JSON.stringify(getPendingZaGifts(response.session)) === JSON.stringify(za.library))
           && (!catalog || acknowledged !== null && customGiftCatalogMatches(acknowledged, catalog));
         const diagnostics = [...response.diagnostics, ...response.workflow.diagnostics];
         if (!matches && !diagnostics.some(diagnostic => diagnostic.severity === 'error'))
-          diagnostics.push({ severity: 'error', domain: 'workflow.customGifts', code: 'KM-SWSH-CUSTOM-GIFTS-SESSION-INVALID', message: t('customGifts.failed') });
+          diagnostics.push({ severity: 'error', domain: 'workflow.customGifts', code: za ? 'KM-ZA-MYSTERY-GIFT-INVALID' : 'KM-SWSH-CUSTOM-GIFTS-SESSION-INVALID', message: t('customGifts.failed') });
         const didSucceed = matches && !diagnostics.some(diagnostic => diagnostic.severity === 'error');
         return { ...response, diagnostics, didSucceed, session: didSucceed ? response.session : session };
       }, response => {
         setScopedEditorPanelDiagnostics(section, response.diagnostics);
         if (response.didSucceed) {
           accepted = true;
-          setRoyalGiftWorkflow(response.workflow);
+          if (!za) setRoyalGiftWorkflow(response.workflow);
           setMysteryGiftWorkflow(response.workflow);
-          if (getCustomGiftPendingCatalog(response.session)) setEditSessionSection(section);
+          if (za || getCustomGiftPendingCatalog(response.session)) setEditSessionSection(section);
         }
       }, activeSession);
     } catch (error) { setScopedEditorPanelDiagnostics(section, toBridgeDiagnostics(error)); }
@@ -22352,6 +22357,14 @@ export function App({
           ) : null}
           {activeSection === 'mysteryGift' ? (
             isMysteryGiftLoading && !mysteryGiftWorkflow ? <WorkflowLoadingPanel label={t('customGifts.mysteryTitle')} /> :
+              mysteryGiftWorkflow?.za ?
+              <ZaMysteryGiftSection data={mysteryGiftWorkflow.za} workflow={mysteryGiftWorkflow} session={getEditSessionForSection('mysteryGift')}
+                key={getEditSessionForSection('mysteryGift')?.sessionId ?? 'viewing'}
+                isStaging={isMysteryGiftStaging} isEditing={getEditSessionForSection('mysteryGift') !== null}
+                isEditStarting={isEditStarting} onStartEditSession={handleStartEditSession}
+                onCancelEditSession={requestCancelEditSession} onStage={za => handleStageCustomGifts('mysteryGift', undefined, za)}
+                onDirtyStateChange={handleMysteryGiftDirtyChange} onRefresh={handleOpenMysteryGiftWorkflow}
+                isLoading={isMysteryGiftLoading} panelOutput={getOutputSafeScopedEditorPanelOutput('mysteryGift')} /> :
               <CustomGiftSection mode="mystery" workflow={mysteryGiftWorkflow} session={getEditSessionForSection('mysteryGift')}
                 key={getEditSessionForSection('mysteryGift')?.sessionId ?? 'viewing'}
                 isStaging={isMysteryGiftStaging} isEditing={getEditSessionForSection('mysteryGift') !== null}
@@ -28981,12 +28994,19 @@ const movePlayerDamageControllerPatterns: Partial<
   'boss-mega-control-2b': '2B',
   'boss-mega-control-2c': '2C',
   'boss-mega-control-3a': '3A',
-  'boss-mega-control-3b': '3B'
+  'boss-mega-control-3b': '3B',
+  'boss-mega-control-3c': '3C'
 };
 
 const movePlayerDamageIdentityKeys: Partial<
   Record<MovePlayerDamageLocalConditionKey, string>
 > = {
+  'mega-rayquaza': 'moves.playerDamage.localCondition.identity.mega-rayquaza',
+  'primal-kyogre': 'moves.playerDamage.localCondition.identity.primal-kyogre',
+  'primal-groudon': 'moves.playerDamage.localCondition.identity.primal-groudon',
+  'mega-absol-z': 'moves.playerDamage.localCondition.identity.mega-absol-z',
+  'zygarde-50': 'moves.playerDamage.localCondition.identity.zygarde-50',
+  'hawlucha': 'moves.playerDamage.localCondition.identity.hawlucha',
   absol: 'moves.playerDamage.localCondition.identity.absol',
   darkrai: 'moves.playerDamage.localCondition.identity.darkrai',
   dragonite: 'moves.playerDamage.localCondition.identity.dragonite',
@@ -29011,6 +29031,12 @@ type MovePlayerDamageLaunchCondition = {
     | 'choreography'
     | 'unclassified';
 };
+
+function formatLaunchFrames(frames: number[]) {
+  const counts = new Map<number, number>();
+  for (const frame of frames) counts.set(frame, (counts.get(frame) ?? 0) + 1);
+  return Array.from(counts, ([frame, count]) => count === 1 ? String(frame) : `${frame} × ${count}`).join(', ');
+}
 
 function getMovePlayerDamageLaunchCondition(
   condition: MovePlayerDamageLocalCondition,
@@ -29065,6 +29091,16 @@ function getMovePlayerDamageLaunchCondition(
       detail: t('moves.playerDamage.localCondition.identity.help', { identity }),
       rawTag: condition.rawTag,
       tone: 'identity'
+    };
+  }
+
+  if (condition.semanticKey === 'heat-1' || condition.semanticKey === 'heat-2' ||
+      condition.semanticKey === 'meowstic-multi-bullet') {
+    return {
+      badge: condition.rawTag ?? '',
+      detail: t('moves.playerDamage.localCondition.' + condition.semanticKey),
+      rawTag: condition.rawTag,
+      tone: condition.semanticKey === 'meowstic-multi-bullet' ? 'choreography' : 'pattern'
     };
   }
 
@@ -29379,6 +29415,9 @@ function MovePlayerDamageDetails({ row, attack }: {
                                     index: launchIndex + 1,
                                     total: timeline.shootActions.length
                                   })}
+                                  {launch.launchFrames?.length ? (
+                                    <small> {t('moves.hitbox.frames', { frames: formatLaunchFrames(launch.launchFrames) })}</small>
+                                  ) : null}
                                 </strong>
                                 <div
                                   className={`move-player-damage-launch-condition is-${launchCondition.tone}`}
@@ -29660,6 +29699,10 @@ function SelectedMovePanel({
             fields.findIndex((candidate) => candidate.field === field.field) === index
         )
         .map((field) => toNumericEditableField(localizeTeraBlastField(field, t)))
+        .map(field => field.field.startsWith('hitbox.') && field.field.endsWith('.species')
+          ? { ...field, options: field.options.map(option => option.value === 0
+            ? { ...option, label: t('moves.hitbox.original') } : option) }
+          : field)
         .map((field) =>
           isMoveProjectileField(field.field) && projectileOptions.length > 0
             ? { ...field, options: projectileOptions }
@@ -29683,7 +29726,7 @@ function SelectedMovePanel({
         }
 
         if (
-          parseMovePlayerDamageField(field.field) !== null &&
+          (parseMovePlayerDamageField(field.field) !== null || field.field.startsWith('hitbox.')) &&
           selectedRuntimeVariant !== 2
         ) {
           return false;
@@ -29938,7 +29981,7 @@ function SelectedMovePanel({
               })
         }
         idPrefix={presentation?.id ?? 'move-field'}
-        isFiniteCatalog={presentation !== undefined}
+        isFiniteCatalog={presentation !== undefined && field.options.length > 0}
         wrapSelectedValue
         labelText={
           playerDamageAttackId === null
@@ -30067,12 +30110,17 @@ function SelectedMovePanel({
               return timingField !== null && timingField.occurrence !== null;
             })
           );
-      const localizedMoveGroupLabel = isPlayerDamageGroup
-        ? t('moves.playerDamage.groupHeading')
-        : isConventionalEffectsGroup && move.hasRuntimeData
-          ? t('moves.groups.sharedConventionalEffects')
-          : formatLocalizedMoveFieldGroup(group.group, t, translateLiteral);
-      const semanticMoveGroupHelp = isTeraBlastGroup
+      const hitbox = group.group.startsWith('Hitbox ') ? group.group.slice(7) : null;
+      const localizedMoveGroupLabel = hitbox
+        ? t('moves.hitbox.heading', { id: hitbox.replace('+', ' / ') })
+        : isPlayerDamageGroup
+          ? t('moves.playerDamage.groupHeading')
+          : isConventionalEffectsGroup && move.hasRuntimeData
+            ? t('moves.groups.sharedConventionalEffects')
+            : formatLocalizedMoveFieldGroup(group.group, t, translateLiteral);
+      const semanticMoveGroupHelp = hitbox
+        ? t('moves.hitbox.help')
+        : isTeraBlastGroup
         ? t('moves.teraBlast.help')
         : supportsSwShAllStats
           ? t('moves.swshStats.help')
@@ -30118,6 +30166,9 @@ function SelectedMovePanel({
             {t('moves.teraBlast.restore')}
           </button>
         ) : null}
+        {hitbox && group.fields.some(field => /\.(offset|scale|species)/.test(field.field)) ? (
+          <small className="za-boss-pack-hint">{t('moves.hitbox.packed')}</small>
+        ) : null}
         {isPlayerDamageGroup ? (
           <>
             <ScriptedBossMoveControllerAvailability
@@ -30136,7 +30187,17 @@ function SelectedMovePanel({
           ...(isStatChangeTargetGroup && statChangeTargetField
             ? [renderStatChangeTarget(move, statChangeTargetField)]
             : []),
-          ...group.fields.map(field => renderMoveField(move, field))
+          ...group.fields.map(field => {
+            if (!hitbox) return renderMoveField(move, field);
+            const name = field.field.split('.')[2];
+            const vector = /^(offset|scale)([0-9]+)([XYZ])$/.exec(name);
+            const key = vector?.[1] ?? name;
+            return renderMoveField(move, field, {
+              id: 'move-hitbox',
+              label: t('moves.hitbox.' + key, { index: vector?.[2] ?? '', axis: vector?.[3] ?? '' }),
+              help: t('moves.hitbox.' + key + 'Help')
+            });
+          })
         ],
         footer: group.fields.some(field => field.field === 'battle.2.power') ? (
           <MoveBossHitBehavior key={move.moveId} moveId={move.moveId} />
@@ -45589,10 +45650,12 @@ function createEncounterBatchDraftPlan(
       if (action.selectorActionId === null || !action.canEdit || action.kind !== 'battle-move' || action.variant === null) continue;
       const key = action.selectorActionId.toString();
       if (retained.boss[key] === undefined) continue;
-      const options = scriptedBossMoveOptions.filter(option => option.variant === action.variant).map(option => ({ value: option.moveId, label: option.name }));
-      if (action.moveId !== null && !options.some(option => option.value === action.moveId)) options.push({ value: action.moveId, label: action.name });
-      const field = { field: `bossAction.${key}.moveId`, label: action.name, minimumValue: 0, maximumValue: 999, valueKind: 'integer', options } satisfies NumericEditableField;
-      const summary = getTrainerDraftSummary([field], { [field.field]: retained.boss[key] }, () => action.moveId);
+      const options = bossOptions(action, scriptedBossMoveOptions, false, retained.boss[key])
+        .map(({ option, value }) => ({ value, label: option.name }));
+      const current = bossChoice(action);
+      if (current !== null && !options.some(option => option.value === current)) options.push({ value: current, label: action.name });
+      const field = { field: `bossAction.${key}.moveId`, label: action.name, minimumValue: 0, maximumValue: 1999, valueKind: 'integer', options } satisfies NumericEditableField;
+      const summary = getTrainerDraftSummary([field], { [field.field]: retained.boss[key] }, () => current);
       invalidFields.push(...summary.invalidFields.map(issue => ({ field: issue.field, label: `${label}: ${issue.label}` })));
       addChanges(table, slot.slot, summary.changedFields, () => `boss:${key}`);
     }
@@ -46211,6 +46274,7 @@ function SelectedEncounterPanel({
         }
       ].filter(({ groups }) => groups.length > 0)
     : [{ key: 'encounter', heading: undefined, help: undefined, groups: encounterFieldGroups }];
+  const [includeNormalMoves, setIncludeNormalMoves] = useState(false);
   const scriptedBossActionEditorEntries = useMemo(() => {
     if (
       !scriptedBossProfile ||
@@ -46232,39 +46296,25 @@ function SelectedEncounterPanel({
       }
 
       seenSelectorIds.add(action.selectorActionId);
-      const classifiedOptions = scriptedBossMoveOptions
-        .filter((option) => option.variant === action.variant)
-        .map((option) => ({
-          compatibility: getScriptedBossMoveCompatibility(
-            option,
-            action.selectorActionId!
-          ),
-          option
-        }));
+      const current = bossChoice(action);
+      const classifiedOptions = bossOptions(
+        action, scriptedBossMoveOptions, includeNormalMoves,
+        scriptedBossDraftsBySelectorId[action.selectorActionId.toString()]
+      ).map(choice => ({
+        ...choice,
+        compatibility: getScriptedBossMoveCompatibility(choice.option, action.selectorActionId!)
+      }));
       const compatibilityByMoveId = new Map(
-        classifiedOptions.map(({ compatibility, option }) => [
-          option.moveId,
-          compatibility
-        ])
+        classifiedOptions.map(({ compatibility, value }) => [value, compatibility])
       );
-      const options: EditableFieldOption[] = classifiedOptions
-        .map(({ compatibility, option }) => ({
-          label: `${option.moveId} ${option.name} - ${t(
-            `za.encounters.bossActions.compatibility.${compatibility.state}.label`
-          )}`,
-          value: option.moveId
-        }));
-      if (
-        action.moveId !== null &&
-        !options.some((option) => option.value === action.moveId)
-      ) {
-        options.push({
-          label: `${action.moveId} ${action.name} - ${t(
-            `za.encounters.bossActions.compatibility.${action.compatibilityState}.label`
-          )}`,
-          value: action.moveId
-        });
-        options.sort((left, right) => left.value - right.value);
+      const options: EditableFieldOption[] = classifiedOptions.map(({ compatibility, option, normal, value }) => ({
+        label: `${option.moveId} ${option.name} · ${normal ? t('moves.runtimeVariant.normal') + ' · ' : ''}${t(
+          `za.encounters.bossActions.compatibility.${compatibility.state}.label`
+        )}`,
+        value
+      }));
+      if (current !== null && !options.some(option => option.value === current)) {
+        options.push({ label: `${action.moveId} ${action.name}`, value: current });
       }
 
       return [
@@ -46274,7 +46324,7 @@ function SelectedEncounterPanel({
           field: {
             field: `bossAction.${action.selectorActionId}.moveId`,
             label: action.name,
-            maximumValue: 999,
+            maximumValue: 1999,
             minimumValue: 0,
             options,
             valueKind: 'integer'
@@ -46282,14 +46332,14 @@ function SelectedEncounterPanel({
         }
       ];
     });
-  }, [scriptedBossMoveOptions, scriptedBossProfile, scriptedMoveOwnership, t]);
+  }, [includeNormalMoves, scriptedBossDraftsBySelectorId, scriptedBossMoveOptions, scriptedBossProfile, scriptedMoveOwnership, t]);
   const scriptedBossDrafts = useMemo(
     () =>
       Object.fromEntries(
         scriptedBossActionEditorEntries.map(({ action, field }) => [
           field.field,
           scriptedBossDraftsBySelectorId[action.selectorActionId!.toString()] ??
-            (action.moveId?.toString() ?? '')
+            (bossChoice(action)?.toString() ?? '')
         ])
       ),
     [scriptedBossActionEditorEntries, scriptedBossDraftsBySelectorId]
@@ -46300,8 +46350,7 @@ function SelectedEncounterPanel({
         scriptedBossActionEditorEntries.map(({ field }) => field),
         scriptedBossDrafts,
         (fieldName) =>
-          scriptedBossActionEditorEntries.find(({ field }) => field.field === fieldName)
-            ?.action.moveId ?? null
+          bossChoice(scriptedBossActionEditorEntries.find(({ field }) => field.field === fieldName)?.action)
       ),
     [scriptedBossActionEditorEntries, scriptedBossDrafts]
   );
@@ -47682,7 +47731,17 @@ function SelectedEncounterPanel({
                     <>
                       {isZaScriptedBossTable ? (
                         <EditorFieldGroup className="editable-field-group za-scripted-boss-field-group" label={t('za.encounters.bossActions.heading')}>
-                          <ScriptedBossEncounterActions
+                          {canEditEncounters && editSession !== null && scriptedBossActionEditorEntries.some(entry => entry.action.variant === 2) ? (
+                    <label className="za-boss-normal-choice">
+                      <input type="checkbox" checked={includeNormalMoves}
+                        onChange={event => setIncludeNormalMoves(event.currentTarget.checked)} />
+                      <span>
+                        <strong>{t('moves.hitbox.normal')}</strong>
+                        <small>{t('moves.hitbox.normalHelp')}</small>
+                      </span>
+                    </label>
+                  ) : null}
+                  <ScriptedBossEncounterActions
                             moveOwnership={scriptedMoveOwnership}
                             profile={scriptedBossProfile}
                             profiles={scriptedBosses}
@@ -47708,16 +47767,16 @@ function SelectedEncounterPanel({
                               const selectorKey = action.selectorActionId.toString();
                               const draftValue =
                                 scriptedBossDraftsBySelectorId[selectorKey] ??
-                                (action.moveId?.toString() ?? '');
+                                (bossChoice(action)?.toString() ?? '');
                               const draftState = getTrainerFieldDraftState(
                                 draftValue,
-                                action.moveId,
+                                bossChoice(action),
                                 entry.field
                               );
                               const selectedMoveId = Number.parseInt(draftValue, 10);
                               const selectedCompatibility = Number.isInteger(selectedMoveId)
                                 ? entry.compatibilityByMoveId.get(selectedMoveId) ??
-                                  (selectedMoveId === action.moveId
+                                  (selectedMoveId === bossChoice(action)
                                     ? {
                                         reason: action.compatibilityReason,
                                         state: action.compatibilityState
@@ -47728,7 +47787,7 @@ function SelectedEncounterPanel({
                               return (
                                 <div className="za-scripted-boss-action-control">
                                   <TrainerDraftField
-                                    currentValue={action.moveId}
+                                    currentValue={bossChoice(action)}
                                     disabled={
                                       !action.canEdit ||
                                       !canEditEncounters ||
@@ -47744,7 +47803,7 @@ function SelectedEncounterPanel({
                                     draftState={draftState}
                                     draftValue={draftValue}
                                     emptyOptionLabel={
-                                      action.moveId === null
+                                      bossChoice(action) === null
                                         ? t('za.encounters.bossActions.invalidSelection')
                                         : undefined
                                     }
@@ -47757,7 +47816,7 @@ function SelectedEncounterPanel({
                                     idPrefix={`boss-action-${action.selectorActionId}`}
                                     onChange={(value) =>
                                       setScriptedBossDraftsBySelectorId((currentDrafts) => {
-                                        if (value.trim() === (action.moveId?.toString() ?? '')) {
+                                        if (value.trim() === (bossChoice(action)?.toString() ?? '')) {
                                           return Object.fromEntries(
                                             Object.entries(currentDrafts).filter(
                                               ([candidateSelectorId]) =>
