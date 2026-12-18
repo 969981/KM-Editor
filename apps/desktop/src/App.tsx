@@ -10423,7 +10423,7 @@ export function App({
       () => bridge.loadRestoration({ paths: createProjectPaths(draftPaths), session: useWorkbenchStore.getState().editSession }),
       response => setRestorationWorkflow(response.workflow), () => generation === restorationGenerationRef.current);
   };
-  const handleStageRestoration = async (selections: RestorationSelection[], checkIntegrity = false) => {
+  const handleStageRestoration = async (selections: RestorationSelection[], checkIntegrity = false, acceptCurrentFiles = false) => {
     const activeSession = getEditSessionForSection('restoreMissingPokemon');
     if (!activeSession) return false;
     let accepted = false; restorationGenerationRef.current += 1; setIsRestorationStaging(true);
@@ -10436,7 +10436,8 @@ export function App({
         const subject = entry?.formLabel ? t(`restoration.form.${entry.formLabel}`, { name: entry.name }) : entry?.name;
         reportProgress({ subject });
         const request = { paths: createProjectPaths(draftPaths), session };
-        const response = await bridge.stageRestoration(checkIntegrity ? { ...request, checkIntegrity: true } : { ...request, selections }, progress => {
+        const response = await bridge.stageRestoration(acceptCurrentFiles ? { ...request, acceptCurrentFiles: true }
+          : checkIntegrity ? { ...request, checkIntegrity: true } : { ...request, selections }, progress => {
           if (progress.phase === 'staging') {
             reportProgress({ completed: progress.completed, total: progress.total });
           } else {
@@ -10444,8 +10445,9 @@ export function App({
           }
         });
         const diagnostics = [...response.diagnostics, ...response.workflow.diagnostics];
-        const matches = response.session.sessionId === activeSession.sessionId && (checkIntegrity
-          || selections.every(selection => response.workflow.entries.some(entry => entry.definitionId === selection.definitionId
+        const matches = response.session.sessionId === activeSession.sessionId && (acceptCurrentFiles
+          ? response.session.pendingEdits.some(edit => edit.recordId === 'accept-current-files')
+          : checkIntegrity || selections.every(selection => response.workflow.entries.some(entry => entry.definitionId === selection.definitionId
             && entry.staged && entry.selected === selection.enabled
             && (selection.removeAssets ? entry.removalStaged : !entry.removalStaged && entry.preparedHash === selection.preparedHash))));
         const didSucceed = matches && !diagnostics.some(d => d.severity === 'error');
@@ -29003,8 +29005,14 @@ function MovesSection({
                     >
                       <span role="cell">{move.moveId}</span>
                       <span role="cell">{move.name}</span>
-                      <span role="cell">{row.type ?? t('moves.inspector.missingBattleRow')}</span>
-                      <span role="cell">{row.category ?? t('moves.inspector.missingBattleRow')}</span>
+                      {row.type === undefined && row.category === undefined ? (
+                        <span role="cell" aria-colspan={2}>{t('moves.inspector.missingBattleRow')}</span>
+                      ) : (
+                        <>
+                          <span role="cell">{row.type ?? t('moves.inspector.missingBattleRow')}</span>
+                          <span role="cell">{row.category ?? t('moves.inspector.missingBattleRow')}</span>
+                        </>
+                      )}
                       <span role="cell">{move.hasRuntimeData ? row.power ?? '-' : formatMovePower(move.power)}</span>
                       <span role="cell">
                         {move.hasRuntimeData
@@ -52160,7 +52168,7 @@ function BehaviorSection({
                   className={`raid-rewards-row ${selectedEntry?.entryId === entry.entryId ? 'raid-rewards-row-selected' : ''}`}
                   onClick={() => onSelectEntry(entry.entryId)}>
                   <span data-localization-ignore="true" role="cell">{formatBehaviorSpecies(entry)}</span>
-                  <span role="cell">{translateLiteral(entry.behaviorLabel)}</span>
+                  <span role="cell" title={translateLiteral(entry.behaviorLabel)}>{translateLiteral(entry.behaviorLabel)}</span>
                   <span role="cell">{formatBehaviorNumber(entry.hitboxRadius)}</span>
                   <span role="cell">{formatBehaviorNumber(entry.grassShakeRadius)}</span>
                   <span role="cell">
@@ -54286,7 +54294,7 @@ function IvScreenSection({
                 : 'Not loaded'
             }
           />
-          <Metric label="Build ID" value={workflow?.buildId ?? 'Not loaded'} />
+          <Metric label="Build ID" value={workflow?.buildId ?? 'Not loaded'} valueIsRaw={Boolean(workflow?.buildId)} />
           <Metric
             label="Reserved regions"
             value={workflow ? workflow.stats.reservedMainTextRegionCount.toString() : '0'}
@@ -54629,6 +54637,7 @@ function HyperTrainingSection({
           <Metric
             label="Build ID"
             value={workflow ? formatHyperTrainingBuildId(workflow.buildId) : 'Not loaded'}
+            valueIsRaw={Boolean(workflow && workflow.buildId !== 'unknown')}
           />
           <Metric
             label="NPC script cutoff"
