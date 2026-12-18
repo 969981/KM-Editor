@@ -7,6 +7,8 @@ import { LearnsetClipboardActions } from './features/pokemon/LearnsetClipboardAc
 import { InteractiveTableRow, VirtualTableBody } from './components/VirtualTable';
 import { EditorLayoutScope, RecordEditorWorkspace, EditorRecordHeading, EditorWorkspaceHeader, EditorWorkspaceSection, SectionedEditorWorkspace } from './components/SectionedEditorWorkspace';
 import { MoveBossHitBehavior, MoveDetails, MoveEditorWorkspace, MoveFlagCount, type MoveFieldControl, type MoveFieldGroup } from './features/moves/MoveEditorWorkspace';
+import { MoveFilterButton } from './features/moves/MoveFilterButton';
+import { emptyMoveFilters, getMoveFilterRows, matchesMoveFilters, moveFilterCount } from './features/moves/moveFilters';
 import { EditorDetailGroup, EditorDetailValue, PokemonDetailsStats, EditorFieldGroup } from './components/EditorRecordDetails';
 import { EditorRecordTable } from './components/EditorRecordTable';
 import { SpeciesDataMatrix, useSpeciesFieldFinder } from './components/SpeciesDataMatrix';
@@ -530,6 +532,7 @@ import { TitleCardSection } from './features/title-card/TitleCardSection';
 import { titleCardFontName } from './features/title-card/titleCardFaces';
 import { readStagedTitleCard } from './features/title-card/sceneLettering';
 import { sideMission70SlotIdSchema, type SideMission70Update, type SideMission70Workflow } from './bridge/sideMission70Contracts';
+import { missionPokemonSlotIdSchema, type MissionPokemonUpdate, type MissionPokemonWorkflow } from './bridge/missionPokemonContracts';
 import { TitanSwapperSection } from './features/titan-swapper/TitanSwapperSection';
 import { SummaryStatsSection } from './features/summary-stats/SummaryStatsSection';
 import { type StarmobileUpdate, type StarmobilesWorkflow } from './bridge/starmobilesContracts';
@@ -3247,6 +3250,9 @@ export function App({
   const titanSwapperWorkflow = useWorkbenchStore(state => state.titanSwapperWorkflow);
   const mainMission20Workflow = useWorkbenchStore(state => state.mainMission20Workflow);
   const sideMission70Workflow = useWorkbenchStore(state => state.sideMission70Workflow);
+  const mainMission35Workflow = useWorkbenchStore(state => state.mainMission35Workflow);
+  const sideMission96Workflow = useWorkbenchStore(state => state.sideMission96Workflow);
+  const sideMission104Workflow = useWorkbenchStore(state => state.sideMission104Workflow);
   const titleCardWorkflow = useWorkbenchStore(state => state.titleCardWorkflow);
   const summaryStatsWorkflow = useWorkbenchStore(state => state.summaryStatsWorkflow);
   const marnieBoostsWorkflow = useWorkbenchStore(state => state.marnieBoostsWorkflow);
@@ -3275,6 +3281,9 @@ export function App({
   const setTitanSwapperWorkflow = useWorkbenchStore(state => state.setTitanSwapperWorkflow);
   const setMainMission20Workflow = useWorkbenchStore(state => state.setMainMission20Workflow);
   const setSideMission70Workflow = useWorkbenchStore(state => state.setSideMission70Workflow);
+  const setMainMission35Workflow = useWorkbenchStore(state => state.setMainMission35Workflow);
+  const setSideMission96Workflow = useWorkbenchStore(state => state.setSideMission96Workflow);
+  const setSideMission104Workflow = useWorkbenchStore(state => state.setSideMission104Workflow);
   const setTitleCardWorkflow = useWorkbenchStore(state => state.setTitleCardWorkflow);
   const setSummaryStatsWorkflow = useWorkbenchStore(state => state.setSummaryStatsWorkflow);
   const setMarnieBoostsWorkflow = useWorkbenchStore(state => state.setMarnieBoostsWorkflow);
@@ -3297,6 +3306,9 @@ export function App({
   const [isTitanSwapperLoading, setIsTitanSwapperLoading] = useState(false);
   const [isMainMission20Loading, setIsMainMission20Loading] = useState(false);
   const [isSideMission70Loading, setIsSideMission70Loading] = useState(false);
+  const [isMainMission35Loading, setIsMainMission35Loading] = useState(false);
+  const [isSideMission96Loading, setIsSideMission96Loading] = useState(false);
+  const [isSideMission104Loading, setIsSideMission104Loading] = useState(false);
   const [isTitleCardLoading, setIsTitleCardLoading] = useState(false);
   const [isSummaryStatsLoading, setIsSummaryStatsLoading] = useState(false);
   const [isMarnieBoostsLoading, setIsMarnieBoostsLoading] = useState(false);
@@ -3319,6 +3331,9 @@ export function App({
   const [isTitanSwapperStaging, setIsTitanSwapperStaging] = useState(false);
   const [isMainMission20Staging, setIsMainMission20Staging] = useState(false);
   const [isSideMission70Staging, setIsSideMission70Staging] = useState(false);
+  const [isMainMission35Staging, setIsMainMission35Staging] = useState(false);
+  const [isSideMission96Staging, setIsSideMission96Staging] = useState(false);
+  const [isSideMission104Staging, setIsSideMission104Staging] = useState(false);
   const [isTitleCardStaging, setIsTitleCardStaging] = useState(false);
   const [isSummaryStatsStaging, setIsSummaryStatsStaging] = useState(false);
   const [isMarnieBoostsStaging, setIsMarnieBoostsStaging] = useState(false);
@@ -4196,6 +4211,9 @@ export function App({
           titanSwapperWorkflow,
           mainMission20Workflow,
           sideMission70Workflow,
+          mainMission35Workflow,
+          sideMission96Workflow,
+          sideMission104Workflow,
           titleCardWorkflow,
           summaryStatsWorkflow,
           marnieBoostsWorkflow,
@@ -4262,6 +4280,9 @@ export function App({
       titanSwapperWorkflow,
       mainMission20Workflow,
       sideMission70Workflow,
+      mainMission35Workflow,
+      sideMission96Workflow,
+      sideMission104Workflow,
       titleCardWorkflow,
       summaryStatsWorkflow,
       marnieBoostsWorkflow,
@@ -4395,6 +4416,9 @@ export function App({
     titanSwapperWorkflow,
     mainMission20Workflow,
     sideMission70Workflow,
+    mainMission35Workflow,
+    sideMission96Workflow,
+    sideMission104Workflow,
     titleCardWorkflow,
     summaryStatsWorkflow,
     marnieBoostsWorkflow,
@@ -4566,6 +4590,12 @@ export function App({
     (dirty: boolean) => registerEditorDraftDirty('mainMission20', dirty), [registerEditorDraftDirty]);
   const handleSideMission70DirtyChange = useCallback(
     (dirty: boolean) => registerEditorDraftDirty('sideMission70', dirty), [registerEditorDraftDirty]);
+  const handleMainMission35DirtyChange = useCallback(
+    (dirty: boolean) => registerEditorDraftDirty('mainMission35', dirty), [registerEditorDraftDirty]);
+  const handleSideMission96DirtyChange = useCallback(
+    (dirty: boolean) => registerEditorDraftDirty('sideMission96', dirty), [registerEditorDraftDirty]);
+  const handleSideMission104DirtyChange = useCallback(
+    (dirty: boolean) => registerEditorDraftDirty('sideMission104', dirty), [registerEditorDraftDirty]);
   const handleTitleCardDirtyChange = useCallback(
     (dirty: boolean) => registerEditorDraftDirty('titleCard', dirty), [registerEditorDraftDirty]);
   const handleTitanSwapperDirtyChange = useCallback(
@@ -11150,6 +11180,21 @@ export function App({
       () => bridge.loadSideMission70({ paths: createProjectPaths(draftPaths) }),
       response => setSideMission70Workflow(response.workflow));
   };
+  const handleOpenMainMission35 = async () => {
+    await runRetainedWorkflowLoad('mainMission35', setIsMainMission35Loading,
+      () => bridge.loadMissionPokemon({ missionId: 'mainMission35', paths: createProjectPaths(draftPaths) }),
+      response => setMainMission35Workflow(response.workflow));
+  };
+  const handleOpenSideMission96 = async () => {
+    await runRetainedWorkflowLoad('sideMission96', setIsSideMission96Loading,
+      () => bridge.loadMissionPokemon({ missionId: 'sideMission96', paths: createProjectPaths(draftPaths) }),
+      response => setSideMission96Workflow(response.workflow));
+  };
+  const handleOpenSideMission104 = async () => {
+    await runRetainedWorkflowLoad('sideMission104', setIsSideMission104Loading,
+      () => bridge.loadMissionPokemon({ missionId: 'sideMission104', paths: createProjectPaths(draftPaths) }),
+      response => setSideMission104Workflow(response.workflow));
+  };
   const handleOpenTitleCard = async () => {
     await runRetainedWorkflowLoad('titleCard', setIsTitleCardLoading,
       () => bridge.loadTitleCard({ paths: createProjectPaths(draftPaths) }),
@@ -11240,6 +11285,56 @@ export function App({
       setScopedEditorPanelDiagnostics('sideMission70', toBridgeDiagnostics(error));
     } finally {
       setIsSideMission70Staging(false);
+    }
+    return accepted;
+  };
+
+  const handleStageMissionPokemon = async (section: 'mainMission35' | 'sideMission96' | 'sideMission104',
+    sourceRevision: string, updates: MissionPokemonUpdate[]) => {
+    const [workflow, domain, setStaging] = ({
+      mainMission35: [mainMission35Workflow, 'workflow.main-mission-35', setIsMainMission35Staging],
+      sideMission96: [sideMission96Workflow, 'workflow.side-mission-96', setIsSideMission96Staging],
+      sideMission104: [sideMission104Workflow, 'workflow.side-mission-104', setIsSideMission104Staging]
+    } as const)[section];
+    const activeSession = getEditSessionForSection(section);
+    if (!activeSession || workflow?.sourceRevision !== sourceRevision) return false;
+
+    let accepted = false;
+    setStaging(true);
+    prepareScopedEditorPanelAction(section);
+    try {
+      await runEditSessionMutation(async session => {
+        const stageSession = session ?? activeSession;
+        const response = await bridge.stageMissionPokemon({
+          missionId: section,
+          paths: createProjectPaths(draftPaths), session: stageSession, sourceRevision, updates
+        });
+        const matches = response.session.sessionId === stageSession.sessionId &&
+          updates.every(update => {
+            const staged = response.session.pendingEdits.find(edit => edit.domain === domain
+              && edit.owner === sourceRevision && edit.recordId === update.slotId);
+            const slot = workflow.slots.find(slot => slot.id === update.slotId);
+            return (!slot?.needsSceneSync || Boolean(staged)) &&
+              sameMainMission20Pokemon(staged ? readMainMission20PendingPokemon(staged) : slot, update);
+          });
+        const diagnostics = [...response.diagnostics];
+        if (!matches && !diagnostics.some(diagnostic => diagnostic.severity === 'error')) {
+          diagnostics.push({ severity: 'error', domain,
+            code: 'KM-ZA-MISSION-POKEMON-STAGE-RESPONSE', message: t('missionPokemon.stageFailed') });
+        }
+        const didSucceed = matches && !diagnostics.some(diagnostic => diagnostic.severity === 'error');
+        return { diagnostics, didSucceed, session: didSucceed ? response.session : stageSession };
+      }, response => {
+        setScopedEditorPanelDiagnostics(section, response.diagnostics);
+        if (response.didSucceed) {
+          accepted = true;
+          setEditSessionSection(section);
+        }
+      }, activeSession);
+    } catch (error) {
+      setScopedEditorPanelDiagnostics(section, toBridgeDiagnostics(error));
+    } finally {
+      setStaging(false);
     }
     return accepted;
   };
@@ -13154,6 +13249,15 @@ export function App({
         case 'sideMission70':
           if (!currentState.sideMission70Workflow) await handleOpenSideMission70();
           break;
+        case 'mainMission35':
+          if (!currentState.mainMission35Workflow) await handleOpenMainMission35();
+          break;
+        case 'sideMission96':
+          if (!currentState.sideMission96Workflow) await handleOpenSideMission96();
+          break;
+        case 'sideMission104':
+          if (!currentState.sideMission104Workflow) await handleOpenSideMission104();
+          break;
         case 'titleCard':
           if (!currentState.titleCardWorkflow) await handleOpenTitleCard();
           break;
@@ -13593,6 +13697,24 @@ export function App({
           void handleOpenSideMission70();
         }
         break;
+      case 'mainMission35':
+        if (!mainMission35Workflow && !isMainMission35Loading) {
+          markLazyLoadStarted();
+          void handleOpenMainMission35();
+        }
+        break;
+      case 'sideMission96':
+        if (!sideMission96Workflow && !isSideMission96Loading) {
+          markLazyLoadStarted();
+          void handleOpenSideMission96();
+        }
+        break;
+      case 'sideMission104':
+        if (!sideMission104Workflow && !isSideMission104Loading) {
+          markLazyLoadStarted();
+          void handleOpenSideMission104();
+        }
+        break;
       case 'titleCard':
         if (!titleCardWorkflow && !isTitleCardLoading) {
           markLazyLoadStarted();
@@ -13867,6 +13989,9 @@ export function App({
     titanSwapperWorkflow,
     mainMission20Workflow,
     sideMission70Workflow,
+    mainMission35Workflow,
+    sideMission96Workflow,
+    sideMission104Workflow,
     titleCardWorkflow,
     summaryStatsWorkflow,
     marnieBoostsWorkflow,
@@ -13916,6 +14041,9 @@ export function App({
     isTitanSwapperLoading,
     isMainMission20Loading,
     isSideMission70Loading,
+    isMainMission35Loading,
+    isSideMission96Loading,
+    isSideMission104Loading,
     isTitleCardLoading,
     isSummaryStatsLoading,
     isMarnieBoostsLoading,
@@ -19248,6 +19376,9 @@ export function App({
       'titanSwapper',
       'mainMission20',
       'sideMission70',
+      'mainMission35',
+      'sideMission96',
+      'sideMission104',
       'titleCard',
       'summaryStats',
       'marnieBoosts',
@@ -19319,6 +19450,9 @@ export function App({
       titanSwapper: setIsTitanSwapperLoading,
       mainMission20: setIsMainMission20Loading,
       sideMission70: setIsSideMission70Loading,
+      mainMission35: setIsMainMission35Loading,
+      sideMission96: setIsSideMission96Loading,
+      sideMission104: setIsSideMission104Loading,
       titleCard: setIsTitleCardLoading,
       summaryStats: setIsSummaryStatsLoading,
       marnieBoosts: setIsMarnieBoostsLoading,
@@ -19681,6 +19815,24 @@ export function App({
       reloadTasks.set('sideMission70', async () => {
         const response = await bridge.loadSideMission70({ paths });
         if (canCommitRefresh()) setSideMission70Workflow(response.workflow);
+      });
+    }
+    if (mainMission35Workflow && refreshSections.has('mainMission35')) {
+      reloadTasks.set('mainMission35', async () => {
+        const response = await bridge.loadMissionPokemon({ missionId: 'mainMission35', paths });
+        if (canCommitRefresh()) setMainMission35Workflow(response.workflow);
+      });
+    }
+    if (sideMission96Workflow && refreshSections.has('sideMission96')) {
+      reloadTasks.set('sideMission96', async () => {
+        const response = await bridge.loadMissionPokemon({ missionId: 'sideMission96', paths });
+        if (canCommitRefresh()) setSideMission96Workflow(response.workflow);
+      });
+    }
+    if (sideMission104Workflow && refreshSections.has('sideMission104')) {
+      reloadTasks.set('sideMission104', async () => {
+        const response = await bridge.loadMissionPokemon({ missionId: 'sideMission104', paths });
+        if (canCommitRefresh()) setSideMission104Workflow(response.workflow);
       });
     }
     if (titleCardWorkflow && refreshSections.has('titleCard')) {
@@ -20171,6 +20323,9 @@ export function App({
     Boolean(angeFightWorkflow) ||
     Boolean(mainMission20Workflow) ||
     Boolean(sideMission70Workflow) ||
+    Boolean(mainMission35Workflow) ||
+    Boolean(sideMission96Workflow) ||
+    Boolean(sideMission104Workflow) ||
     Boolean(titleCardWorkflow) ||
     Boolean(fairyGymBoostsWorkflow) ||
     Boolean(fashionCatalogWorkflow) ||
@@ -20887,6 +21042,9 @@ export function App({
               isAngeFightLoading={isAngeFightLoading}
               isMainMission20Loading={isMainMission20Loading}
               isSideMission70Loading={isSideMission70Loading}
+              isMainMission35Loading={isMainMission35Loading}
+              isSideMission96Loading={isSideMission96Loading}
+              isSideMission104Loading={isSideMission104Loading}
               isTitleCardLoading={isTitleCardLoading}
               isExeFsPatchLoading={isExeFsPatchLoading}
               isRoyalCandyLoading={isRoyalCandyLoading}
@@ -20936,6 +21094,9 @@ export function App({
               onOpenAngeFightWorkflow={() => void handleNavigateSection('angeFight')}
               onOpenMainMission20={() => void handleNavigateSection('mainMission20')}
               onOpenSideMission70={() => void handleNavigateSection('sideMission70')}
+              onOpenMainMission35={() => void handleNavigateSection('mainMission35')}
+              onOpenSideMission96={() => void handleNavigateSection('sideMission96')}
+              onOpenSideMission104={() => void handleNavigateSection('sideMission104')}
               onOpenTitleCard={() => void handleNavigateSection('titleCard')}
               onOpenItemsWorkflow={() => void handleNavigateSection('items')}
               onOpenMovesWorkflow={() => void handleNavigateSection('moves')}
@@ -21161,6 +21322,9 @@ export function App({
               <WorkflowLoadingPanel label="Moves" />
             ) : (
               <MovesSection
+                key={`${activeProjectId}:${selectedGame}`}
+                onFilterChange={commit => void commitOrdinaryEditorSearch('moves', commit)}
+                runtimeGame={isPokemonLegendsZAProject}
                 ordinaryDraftProject={ordinaryDraftProjectContext}
                 baselineValuesByMoveId={
                   moveEditBaselineValuesRef.current?.sessionId ===
@@ -21391,6 +21555,60 @@ export function App({
                 onStage={handleStageSideMission70}
                 onDirtyStateChange={handleSideMission70DirtyChange}
                 panelOutput={getOutputSafeScopedEditorPanelOutput('sideMission70')}
+              />
+            )
+          ) : null}
+          {activeSection === 'mainMission35' ? (
+            isMainMission35Loading && !mainMission35Workflow ? (
+              <WorkflowLoadingPanel label={t('workbench.section.main-mission-35.label')} />
+            ) : (
+              <MissionPokemonSection section="mainMission35"
+                key={getEditSessionForSection('mainMission35')?.sessionId ?? 'viewing'}
+                workflow={mainMission35Workflow}
+                session={getEditSessionForSection('mainMission35')}
+                isEditStarting={isEditStarting}
+                isStaging={isMainMission35Staging}
+                onStartEditSession={handleStartEditSession}
+                onCancelEditSession={requestCancelEditSession}
+                onStage={(revision, updates) => handleStageMissionPokemon('mainMission35', revision, updates)}
+                onDirtyStateChange={handleMainMission35DirtyChange}
+                panelOutput={getOutputSafeScopedEditorPanelOutput('mainMission35')}
+              />
+            )
+          ) : null}
+          {activeSection === 'sideMission96' ? (
+            isSideMission96Loading && !sideMission96Workflow ? (
+              <WorkflowLoadingPanel label={t('workbench.section.side-mission-96.label')} />
+            ) : (
+              <MissionPokemonSection section="sideMission96"
+                key={getEditSessionForSection('sideMission96')?.sessionId ?? 'viewing'}
+                workflow={sideMission96Workflow}
+                session={getEditSessionForSection('sideMission96')}
+                isEditStarting={isEditStarting}
+                isStaging={isSideMission96Staging}
+                onStartEditSession={handleStartEditSession}
+                onCancelEditSession={requestCancelEditSession}
+                onStage={(revision, updates) => handleStageMissionPokemon('sideMission96', revision, updates)}
+                onDirtyStateChange={handleSideMission96DirtyChange}
+                panelOutput={getOutputSafeScopedEditorPanelOutput('sideMission96')}
+              />
+            )
+          ) : null}
+          {activeSection === 'sideMission104' ? (
+            isSideMission104Loading && !sideMission104Workflow ? (
+              <WorkflowLoadingPanel label={t('workbench.section.side-mission-104.label')} />
+            ) : (
+              <MissionPokemonSection section="sideMission104"
+                key={getEditSessionForSection('sideMission104')?.sessionId ?? 'viewing'}
+                workflow={sideMission104Workflow}
+                session={getEditSessionForSection('sideMission104')}
+                isEditStarting={isEditStarting}
+                isStaging={isSideMission104Staging}
+                onStartEditSession={handleStartEditSession}
+                onCancelEditSession={requestCancelEditSession}
+                onStage={(revision, updates) => handleStageMissionPokemon('sideMission104', revision, updates)}
+                onDirtyStateChange={handleSideMission104DirtyChange}
+                panelOutput={getOutputSafeScopedEditorPanelOutput('sideMission104')}
               />
             )
           ) : null}
@@ -22596,6 +22814,9 @@ export function App({
                 titanSwapperWorkflow,
                 mainMission20Workflow,
                 sideMission70Workflow,
+                mainMission35Workflow,
+                sideMission96Workflow,
+                sideMission104Workflow,
                 summaryStatsWorkflow,
                 marnieBoostsWorkflow,
                 shakingTreesWorkflow,
@@ -28621,11 +28842,13 @@ function MovesSection({
   isEditStarting,
   isMoveUpdating,
   ordinaryDraftProject,
+  onFilterChange,
   onSearchChange,
   onSelectMove,
   onStartEditSession,
   onStageMoveVanilla,
   onUpdateMoveFields,
+  runtimeGame,
   searchText,
   selectedMoveId,
   workflow
@@ -28635,6 +28858,7 @@ function MovesSection({
   isEditStarting: boolean;
   isMoveUpdating: boolean;
   ordinaryDraftProject: OrdinaryDraftProjectContext | null;
+  onFilterChange: (commit: () => void) => void;
   onSearchChange: (searchText: string) => void;
   onSelectMove: (moveId: number | null) => void;
   onStartEditSession: () => void;
@@ -28643,29 +28867,44 @@ function MovesSection({
     moveId: number,
     changes: Array<{ field: string; value: string }>
   ) => Promise<boolean>;
+  runtimeGame: boolean;
   searchText: string;
   selectedMoveId: number | null;
   workflow: MovesWorkflow | null;
 }) {
   const { t, translateLiteral } = useLocalization();
   const [runtimeVariantByMoveId, setRuntimeVariantByMoveId] = useState<Record<string, number>>({});
+  const [filters, setFilters] = useState(emptyMoveFilters);
+  const filtering = moveFilterCount(filters) > 0;
   const moves = workflow?.moves ?? [];
   const scriptedBosses = workflow?.scriptedBosses ?? [];
-  const filteredMoves = useMemo(
+  const searchedMoves = useMemo(
     () => filterMoves(moves, searchText, scriptedBosses, t),
     [moves, scriptedBosses, searchText, t]
   );
+  const filterRows = useMemo(
+    () => getMoveFilterRows(moves, runtimeGame, workflow?.editableFields ?? [], runtimeVariantByMoveId),
+    [moves, runtimeGame, runtimeVariantByMoveId, workflow?.editableFields]
+  );
+  const allRows = useMemo(() => Array.from(filterRows.values()), [filterRows]);
+  const searchedRows = useMemo(
+    () => searchedMoves.map(move => filterRows.get(move.moveId)!),
+    [filterRows, searchedMoves]
+  );
+  const filteredMoves = useMemo(
+    () => filtering ? searchedMoves.filter(move => matchesMoveFilters(filterRows.get(move.moveId)!, filters)) : searchedMoves,
+    [filtering, filterRows, filters, searchedMoves]
+  );
   const selectedMove = useMemo(
     () =>
-      moves.find((candidate) => candidate.moveId === selectedMoveId) ??
+      (filtering ? filteredMoves : moves).find((candidate) => candidate.moveId === selectedMoveId) ??
       filteredMoves[0] ??
       null,
-    [filteredMoves, moves, selectedMoveId]
+    [filteredMoves, filtering, moves, selectedMoveId]
   );
   const canEditMoves = workflow?.summary.availability === 'available';
   const [flagRequest, setFlagRequest] = useState<{ sectionId: string }>();
   const pendingMoveIds = useMemo(() => getPendingMoveIds(editSession), [editSession]);
-  const usesRuntimeMoveData = moves.some((move) => move.hasRuntimeData);
   const selectedRuntimeVariant = selectedMove
     ? resolveMoveRuntimeVariant(
         selectedMove,
@@ -28691,8 +28930,8 @@ function MovesSection({
         value={workflow ? workflow.stats.totalMoveCount.toString() : '0'}
       />
       <Metric
-        label="Enabled"
-        value={workflow ? workflow.stats.enabledMoveCount.toString() : '0'}
+        label="Available"
+        value={allRows.filter(row => row.available).length.toString()}
       />
       <Metric
         label="Active flags"
@@ -28703,7 +28942,15 @@ function MovesSection({
 
   const editorHeader = workflow ? (
     <EditorSessionBar
-      canEdit={canEditMoves && selectedMove !== null}
+      canEdit={canEditMoves && moves.length > 0}
+      leadingAction={<MoveFilterButton
+        mode={runtimeGame ? 'za' : 'standard'}
+        filters={filters}
+        disabled={isMoveUpdating || isEditStarting}
+        rows={allRows}
+        searchResults={searchedRows}
+        onApply={next => onFilterChange(() => setFilters(next))}
+      />}
       isEditing={editSession !== null}
       isStarting={isEditStarting}
       label="Moves"
@@ -28734,30 +28981,16 @@ function MovesSection({
                 <span role="columnheader">Category</span>
                 <span role="columnheader">Power</span>
                 <span role="columnheader">Acc</span>
-                <span role="columnheader">{usesRuntimeMoveData ? 'Cooldown' : 'PP'}</span>
+                <span role="columnheader">{runtimeGame ? 'Cooldown' : 'PP'}</span>
                 <span role="columnheader">Flags</span>
               </div>
               <VirtualTableBody
                 getKey={(move) => move.moveId}
                 items={filteredMoves}
+                resetKey={JSON.stringify([searchText, filters])}
                 renderRow={(move) => {
                   const isSelected = selectedMove?.moveId === move.moveId;
-                  const runtimeVariant = move.hasRuntimeData
-                    ? resolveMoveRuntimeVariant(
-                        move,
-                        isSelected ? runtimeVariantByMoveId[move.moveId.toString()] : undefined
-                      )
-                    : null;
-                  const runtimeView = move.hasRuntimeData
-                    ? getMoveRuntimeView(move, runtimeVariant)
-                    : null;
-                  const flagCount = move.hasRuntimeData
-                    ? workflow.editableFields.filter(field =>
-                        field.field.startsWith('battle.' + runtimeVariant + '.') &&
-                        getMoveEditableFieldGroup(field) === 'Runtime Flags' &&
-                        getEditableMoveFieldValue(move, field.field) === 1
-                      ).length
-                    : move.flags.filter(flag => flag.enabled).length;
+                  const row = filterRows.get(move.moveId)!;
 
                   return (
                     <InteractiveTableRow
@@ -28770,41 +29003,17 @@ function MovesSection({
                     >
                       <span role="cell">{move.moveId}</span>
                       <span role="cell">{move.name}</span>
+                      <span role="cell">{row.type ?? t('moves.inspector.missingBattleRow')}</span>
+                      <span role="cell">{row.category ?? t('moves.inspector.missingBattleRow')}</span>
+                      <span role="cell">{move.hasRuntimeData ? row.power ?? '-' : formatMovePower(move.power)}</span>
                       <span role="cell">
                         {move.hasRuntimeData
-                          ? runtimeView?.battleRow?.typeName ??
-                            t('moves.inspector.missingBattleRow')
-                          : move.typeName}
-                      </span>
-                      <span role="cell">
-                        {move.hasRuntimeData
-                          ? runtimeView?.battleRow?.damageTypeName ??
-                            t('moves.inspector.missingBattleRow')
-                          : move.categoryName}
-                      </span>
-                      <span role="cell">
-                        {move.hasRuntimeData
-                          ? runtimeView?.battleRow
-                            ? runtimeView.battleRow.power
-                            : '-'
-                          : formatMovePower(move.power)}
-                      </span>
-                      <span role="cell">
-                        {move.hasRuntimeData
-                          ? runtimeView?.timingRow
-                            ? `${runtimeView.timingRow.hitPercent}%`
-                            : '-'
+                          ? row.accuracy === undefined ? '-' : `${row.accuracy}%`
                           : translateLiteral(formatMoveAccuracy(move.accuracy))}
                       </span>
+                      <span role="cell">{row.cost === undefined ? '-' : runtimeGame ? `${row.cost}s` : row.cost}</span>
                       <span role="cell">
-                        {move.hasRuntimeData
-                          ? runtimeView?.timingRow
-                            ? `${runtimeView.timingRow.cooldown}s`
-                            : '-'
-                          : move.pp}
-                      </span>
-                      <span role="cell">
-                        <MoveFlagCount count={flagCount} name={move.name} onOpen={() => {
+                        <MoveFlagCount count={row.flags.length} name={move.name} onOpen={() => {
                           onSelectMove(move.moveId);
                           setFlagRequest({ sectionId: 'flags' });
                         }} />
@@ -28813,6 +29022,7 @@ function MovesSection({
                   );
                 }}
               />
+              {filteredMoves.length === 0 && <p className="move-filter-empty" role="status">{t('moves.filter.empty')}</p>}
             </div>
             }
               baselineValues={
@@ -28828,7 +29038,10 @@ function MovesSection({
               move={selectedMove}
               moves={moves}
               ordinaryDraftProject={ordinaryDraftProject}
-              onSelectMove={onSelectMove}
+              onSelectMove={id => {
+                if (filtering && !filteredMoves.some(move => move.moveId === id)) setFilters(emptyMoveFilters);
+                onSelectMove(id);
+              }}
               onStageMoveVanilla={onStageMoveVanilla}
               onSelectRuntimeVariant={(variant) => {
                 if (!selectedMove) {
@@ -30206,13 +30419,14 @@ function SelectedMovePanel({
     }
   }
 
-  const sessionActions = editSession && move ? (
+  const sessionActions = editSession ? (
     <EditorSessionBarActions>
       <button
         aria-busy={isMoveUpdating || undefined}
         className="primary-button"
         disabled={!canSaveMoveDrafts}
         onClick={async () => {
+          if (!move) return;
           const fieldsBeforeStage = moveDraftPayload.fields;
           const sourceMutation = await runSessionLocalEditorSourceMutation({
             binding: moveDraftBinding,
@@ -30312,13 +30526,6 @@ function SelectedMovePanel({
               : []
           }
         />
-        {editSession && !move ? (
-          <EmptySelectionEditorSessionActions
-            isBusy={isMoveUpdating}
-            onCancel={() => cancelActiveEditSession(() => setMoveDraftsByMoveId({}))}
-            summary="No move selected."
-          />
-        ) : null}
         <PublishedInlineEditorError
           domain="workflow.moves"
           message={moveSourceMutationError}
@@ -36030,6 +36237,9 @@ function formatPendingEditDomain(domain: string) {
     'workflow.angeFight': 'Ange Fight',
     'workflow.main-mission-20': 'Main Mission 20',
     'workflow.side-mission-70': 'Side Mission 70',
+    'workflow.main-mission-35': 'Main Mission 35',
+    'workflow.side-mission-96': 'Side Mission 96',
+    'workflow.side-mission-104': 'Side Mission 104',
     'workflow.bagHook': 'Bag Hook',
     'workflow.battleCafeRewards': 'Battle Cafe Rewards',
     'workflow.catchCap': 'Catch Cap',
@@ -36111,6 +36321,9 @@ function getPendingEditSection(edit: PendingEdit): WorkbenchSection | null {
     'workflow.angeFight': 'angeFight',
     'workflow.main-mission-20': 'mainMission20',
     'workflow.side-mission-70': 'sideMission70',
+    'workflow.main-mission-35': 'mainMission35',
+    'workflow.side-mission-96': 'sideMission96',
+    'workflow.side-mission-104': 'sideMission104',
     'workflow.title-card': 'titleCard',
     'workflow.bagHook': 'bagHook',
     'workflow.battleCafeRewards': 'battleCafeRewards',
@@ -36454,13 +36667,19 @@ function getPendingEditDisplayDetails(
       });
     }
     case 'workflow.main-mission-20':
+    case 'workflow.main-mission-35':
+    case 'workflow.side-mission-96':
+    case 'workflow.side-mission-104':
     case 'workflow.side-mission-70': {
-      const isSideMission = edit.domain === 'workflow.side-mission-70';
-      const slotIds = isSideMission ? sideMission70SlotIdSchema : mainMission20SlotIdSchema;
-      const mission = isSideMission ? 'sideMission70' : 'mainMission20';
+      const mission = edit.domain === 'workflow.main-mission-35' ? 'mainMission35'
+        : edit.domain === 'workflow.side-mission-96' ? 'sideMission96'
+        : edit.domain === 'workflow.side-mission-104' ? 'sideMission104'
+        : edit.domain === 'workflow.side-mission-70' ? 'sideMission70' : 'mainMission20';
+      const slotIds = mission === 'mainMission20' ? mainMission20SlotIdSchema
+        : mission === 'sideMission70' ? sideMission70SlotIdSchema : missionPokemonSlotIdSchema;
       const slot = edit.recordId;
       const pokemon = readMainMission20PendingPokemon(edit);
-      const workflow = isSideMission ? context.sideMission70Workflow : context.mainMission20Workflow;
+      const workflow = context[`${mission}Workflow`];
       const species = workflow?.speciesOptions.find(option => option.value === pokemon?.species);
       const form = species?.formOptions.find(option => option.value === pokemon?.form);
       return createPendingEditDisplayDetails(edit, {
@@ -36472,6 +36691,7 @@ function getPendingEditDisplayDetails(
         newValueLabel: pokemon
           ? `${species?.label ?? pokemon.species} (${form ? translateLiteral(form.label)
             : pokemon.form === 0 ? translateLiteral('Base') : `${translateLiteral('Form')} ${pokemon.form}`})`
+            + (pokemon.alpha == null ? '' : ' (' + (pokemon.alpha ? translateLiteral('Alpha') : translateLiteral('Regular')) + ')')
           : undefined
       });
     }
@@ -58124,6 +58344,9 @@ export type PendingEditContext = {
   angeFightWorkflow: AngeFightWorkflow | null;
   mainMission20Workflow: MainMission20Workflow | null;
   sideMission70Workflow: SideMission70Workflow | null;
+  mainMission35Workflow: MissionPokemonWorkflow | null;
+  sideMission96Workflow: MissionPokemonWorkflow | null;
+  sideMission104Workflow: MissionPokemonWorkflow | null;
   bagHookWorkflow: BagHookWorkflow | null;
   catchCapWorkflow: CatchCapWorkflow | null;
   dynamaxAdventuresWorkflow: DynamaxAdventuresWorkflow | null;
