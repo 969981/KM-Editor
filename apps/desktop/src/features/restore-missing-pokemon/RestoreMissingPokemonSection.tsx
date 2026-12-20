@@ -1,10 +1,11 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { CheckCircle2, RefreshCw, Save, Trash2, TriangleAlert, X } from 'lucide-react';
 import type { EditSession, ProjectPaths } from '../../bridge/contracts';
 import type { RestorationProjectBridgeApi } from '../../bridge/restorationProjectBridge';
 import type { RestorationPreparation, RestorationSelection, RestorationWorkflow } from '../../bridge/restorationContracts';
 import { ContextHelp } from '../../components/ContextHelp';
+import { EditorDetailGroup } from '../../components/EditorRecordDetails';
 import { EditorRecordTable } from '../../components/EditorRecordTable';
 import { EditorRecordHeading, EditorWorkspaceHeader, EditorWorkspaceSection, RecordEditorWorkspace } from '../../components/SectionedEditorWorkspace';
 import { EditorSessionBar, EditorSessionBarActions } from '../../components/EditorSessionBar';
@@ -20,6 +21,7 @@ import { projectBridgeErrorCodes } from '../../errorCodes';
 import { desktopServices as defaultDesktopServices, type DesktopServices } from '../../desktopServices';
 
 type Props = {
+  renderPokemon: (entry: RestorationWorkflow['entries'][number]) => ReactNode;
   workflow: RestorationWorkflow | null; paths: ProjectPaths; bridge: RestorationProjectBridgeApi; session: EditSession | null;
   isEditing: boolean; isEditStarting: boolean; isStaging: boolean; isLoading: boolean;
   onStartEditSession: () => void; onCancelEditSession: (discard: () => void) => void;
@@ -27,11 +29,18 @@ type Props = {
   onDirtyStateChange: (dirty: boolean) => void; onRefresh: () => void; panelOutput: WorkflowPanelOutput;
   desktopServices?: DesktopServices;
 };
+// These forms have restoration party icons but no individual sprite in the desktop artwork pack.
+const partySprites = import.meta.glob<string>([
+  './{raichu-mega-x,raichu-mega-y,absol-mega-z,garchomp-mega-z,lucario-mega-z}.png',
+  './{staraptor,heatran,darkrai,scolipede,scrafty,eelektross,pyroar,malamar,barbaracle}-mega.png',
+  './{dragalge,zygarde,golisopod,magearna,magearna-original,zeraora,falinks,baxcalibur}-mega.png'
+], { base: '../../../../../src/KM.Tools/Resources/PartySprites', eager: true, import: 'default', query: '?url' });
+
 const preparationByProject = new Map<string, RestorationPreparation>();
 const preparedByProject = new Map<string, Record<string, { hash: string; removalId: string | null }>>();
 type RestorationDraft = { enabled: boolean; updateAssets?: boolean; adoptExternal?: boolean };
 
-export function RestoreMissingPokemonSection({ workflow, paths, bridge, session, isEditing, isEditStarting, isStaging, isLoading,
+export function RestoreMissingPokemonSection({ workflow, paths, bridge, session, renderPokemon, isEditing, isEditStarting, isStaging, isLoading,
   onStartEditSession, onCancelEditSession, onStage, onDirtyStateChange, onRefresh, panelOutput, desktopServices = defaultDesktopServices }: Props) {
   const { t, translateLiteral } = useLocalization();
   const projectKey = JSON.stringify([paths.selectedGame, paths.baseRomFsPath, paths.outputRootPath]);
@@ -182,9 +191,8 @@ export function RestoreMissingPokemonSection({ workflow, paths, bridge, session,
     const label = entryName(entry);
     const enabled = id && id in drafts ? drafts[id].enabled : entry.selected;
     const external = entry.installation === 'External';
-    return <div className="editor-task-groups">
-      <div className="editor-detail-group">
-        <h3>{t('restoration.availability')}</h3>
+    return <div className="editor-task-groups restoration-record-details">
+      <EditorDetailGroup label={t('restoration.availability')}>
         <div className="restoration-record-status">
           <div>{external ? t('restoration.installation.External') : t(`restoration.support.${entry.support}`)}
             {external ? <small>{t(`restoration.support.${entry.support}`)}</small> : null}
@@ -198,9 +206,8 @@ export function RestoreMissingPokemonSection({ workflow, paths, bridge, session,
           {entry.plannedPersonalId != null ?
             <p>{t('restoration.plannedRow', { form: entry.form, row: entry.plannedPersonalId })}</p> : null}
         </div>
-      </div>
-      <div className="editor-detail-group">
-        <h3>{t('restoration.actions')}</h3>
+      </EditorDetailGroup>
+      <EditorDetailGroup label={t('restoration.actions')}>
         <div className="restoration-record-actions">
           <div className="editor-task-field-name">{external ? <span
           className={`restoration-installed-indicator ${entry.availableForAssignment ? 'is-complete' : 'needs-repair'}`}>
@@ -229,7 +236,7 @@ export function RestoreMissingPokemonSection({ workflow, paths, bridge, session,
               onClick={() => setDrafts(current => ({ ...current, [id]: { enabled: true } }))}>{t('restoration.repair')}</button> : null}
           </div>
         </div>
-      </div>
+      </EditorDetailGroup>
     </div>;
   };
   const repairs = workflow?.repairs ?? [];
@@ -278,7 +285,13 @@ export function RestoreMissingPokemonSection({ workflow, paths, bridge, session,
       browser={<EditorRecordTable label={t('restoration.pokemon')} identityLabel={t('restoration.pokemon')}
         rows={visibleEntries} rowId={recordKey} selection={selected ? recordKey(selected) : undefined}
         onSelect={entry => setSelectedKey(recordKey(entry))}
-        identity={entry => <><span className="editor-record-id">#{entry.speciesId}</span>{entryName(entry)}</>}
+        identity={entry => <>
+          {entry.definitionId && partySprites[`./${entry.definitionId}.png`]
+            ? <img alt="" className="pokemon-row-sprite restoration-party-sprite" src={partySprites[`./${entry.definitionId}.png`]} />
+            : renderPokemon(entry)}
+          <span className="editor-record-id">#{entry.speciesId}</span>
+          <span>{entryName(entry)}</span>
+        </>}
         columns={[
           { id: 'status', label: t('restoration.availability'), value: entry => t(`restoration.installation.${entry.installation}`) },
           { id: 'donor', label: translateLiteral('Source'), value: entry => entry.donor ? t(`restoration.source.${entry.donor}`) : '—' },

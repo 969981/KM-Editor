@@ -10795,7 +10795,7 @@ export function App({
           && (!catalog || acknowledged !== null && customGiftCatalogMatches(acknowledged, catalog));
         const diagnostics = [...response.diagnostics, ...response.workflow.diagnostics];
         if (!matches && !diagnostics.some(diagnostic => diagnostic.severity === 'error'))
-          diagnostics.push({ severity: 'error', domain: 'workflow.customGifts', code: za ? 'KM-ZA-MYSTERY-GIFT-INVALID' : 'KM-SWSH-CUSTOM-GIFTS-SESSION-INVALID', message: t('customGifts.failed') });
+          diagnostics.push({ severity: 'error', domain: 'workflow.customGifts', code: za ? 'KM-ZA-MYSTERY-GIFT-STAGE-RESPONSE' : 'KM-SWSH-CUSTOM-GIFTS-SESSION-INVALID', message: t('customGifts.failed') });
         const didSucceed = matches && !diagnostics.some(diagnostic => diagnostic.severity === 'error');
         return { ...response, diagnostics, didSucceed, session: didSucceed ? response.session : session };
       }, response => {
@@ -22498,6 +22498,7 @@ export function App({
           {activeSection === 'restoreMissingPokemon' ? (
             isRestorationLoading && !restoreMissingPokemonWorkflow ? <WorkflowLoadingPanel label={t('restoration.title')} /> :
               <RestoreMissingPokemonSection desktopServices={desktopServices} workflow={restoreMissingPokemonWorkflow} paths={gameDumpPaths} bridge={bridge}
+                renderPokemon={entry => <PokemonSprite className="pokemon-row-sprite" name={entry.spriteName ?? entry.name} preferStatic loading="lazy" />}
                 session={getEditSessionForSection('restoreMissingPokemon')} key={`${activeProjectId}:${getEditSessionForSection('restoreMissingPokemon')?.sessionId ?? 'viewing'}`}
                 isEditing={getEditSessionForSection('restoreMissingPokemon') !== null} isEditStarting={isEditStarting}
                 isStaging={isRestorationStaging} isLoading={isRestorationLoading} onStartEditSession={handleStartEditSession}
@@ -65322,6 +65323,7 @@ function PokemonSprite({
   className = '',
   editorFamily,
   form,
+  loading,
   name,
   preferStatic = false,
   speciesId,
@@ -65330,6 +65332,7 @@ function PokemonSprite({
   className?: string;
   editorFamily?: EditorUiFamily;
   form?: number;
+  loading?: 'lazy' | 'eager';
   name: string;
   preferStatic?: boolean;
   speciesId?: number;
@@ -65367,6 +65370,7 @@ function PokemonSprite({
       className={`pokemon-sprite ${className} ${
         urls[urlIndex].includes('/ani/') ? 'pokemon-sprite-animated' : ''
       }`}
+      loading={loading}
       onError={() => setUrlIndex((currentIndex) => currentIndex + 1)}
       src={urls[urlIndex]}
     />

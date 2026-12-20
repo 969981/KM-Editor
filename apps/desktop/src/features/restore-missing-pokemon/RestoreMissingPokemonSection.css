@@ -3,6 +3,19 @@
 .restoration-browser-controls { justify-content: flex-start; gap: 4px 8px; }
 .restoration-browser-controls .items-search { flex: 1 1 14rem; min-width: 0; max-width: 24rem; min-height: 36px; padding: 5px 9px; }
 .restoration-browser-controls .editor-record-action-rail { gap: 4px 8px; }
+.restoration-workspace .editor-record-table-select {
+  justify-content: flex-start;
+  padding-inline-start: 7px;
+}
+.restoration-workspace .pokemon-row-sprite { flex: none; }
+/* These 32px party icons are centered on transparent 68 by 56 canvases. */
+.restoration-workspace .restoration-party-sprite { object-fit: none; }
+.restoration-workspace .editor-record-table-select .editor-record-id {
+  flex: 0 0 4.5em;
+  max-width: none;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
 .restoration-browser-count {
   margin-inline-start: auto;
   color: var(--color-text-muted);
@@ -23,16 +36,23 @@
 @keyframes restoration-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .restoration-spin { animation: none; } }
 :root[data-km-motion='reduce'] .restoration-spin { animation: none; }
+.editor-task-groups.restoration-record-details { align-items: stretch; }
 .restoration-record-status,
-.restoration-record-actions { display: grid; gap: 8px; padding: 8px 10px; }
+.restoration-record-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: .5rem;
+  padding: .5rem .65rem;
+  overflow-wrap: anywhere;
+}
 .restoration-record-status small { display: block; margin-top: 3px; }
 .restoration-record-status p { margin: 0; }
-.restoration-asset-actions { display: flex; gap: 8px; flex-wrap: wrap; }
-.restoration-installed-indicator { display: inline-flex; align-items: center; gap: 8px; min-width: 14ch; max-width: 14rem; overflow-wrap: anywhere; }
+.restoration-asset-actions { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+.restoration-installed-indicator { display: inline-flex; align-items: center; gap: .5rem; }
 .restoration-installed-indicator svg { flex: 0 0 auto; }
 .restoration-installed-indicator.is-complete { color: var(--color-success); }
 .restoration-installed-indicator.needs-repair { color: var(--color-warning); }
-.restoration-external-help { margin: 0; max-width: 30rem; overflow-wrap: anywhere; }
+.restoration-external-help { margin: 0; flex: 1 1 18rem; }
 @media (max-width: 1600px) { .restoration-sources { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 900px) { .restoration-sources { grid-template-columns: 1fr; } }
 
