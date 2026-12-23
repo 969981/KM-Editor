@@ -420,6 +420,8 @@ const ROUTED_PROJECT_BRIDGE_COMMANDS: &[&str] = &[
     "typeChart.load",
     "typeChart.stage",
     "typeChart.uninstall.stage",
+    "weatherman.load",
+    "weatherman.stage",
     "workflow.list",
     "workspace.applicationState.read",
     "workspace.applicationState.write",
@@ -3001,6 +3003,7 @@ fn is_project_bridge_workflow_load_command(command: &str) -> bool {
             | "gameOptions.load"
             | "marnieBoosts.load"
             | "dynamicGymLeaders.load"
+            | "weatherman.load"
             | "raidDens.load"
             | "pokeJobs.load"
             | "yComm.load"
@@ -3179,6 +3182,7 @@ fn is_replay_safe_edit_session_command(command: &str) -> bool {
             | "gameOptions.stage"
             | "marnieBoosts.stage"
             | "dynamicGymLeaders.stage"
+            | "weatherman.stage"
             | "raidDens.stage"
             | "pokeJobs.stage"
             | "yComm.stage"

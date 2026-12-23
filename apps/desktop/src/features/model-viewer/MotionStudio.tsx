@@ -1,4 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
+import { PublishedInlineEditorError } from '../../components/CommonEditorDiagnostics';
+import { CatalogOptionInput } from '../../components/CatalogOptionInput';
 import { createPortal } from 'react-dom';
 import { useEffect, useRef, useState } from 'react';
 import { useLocalization } from '../../localization';
@@ -28,8 +30,10 @@ export function useStudioControls({model,catalog}:MotionProps){
   const [peer,setPeer]=useState(other?.id??catalog.find(m=>m.id!==model&&m.category==='pokemon')?.id??model);
   const [choice,setChoice]=useState('');
   const [playing,setPlaying]=useState(true);
+  const time=useRef(0), stage=useRef<ReturnType<typeof createStage> | undefined>(undefined);
+  const [comparison,setComparison]=useState<{rig:Rig; layers:Sheet['layers']}>();
   const [primary,setPrimary]=useState(false);
-  return {mode,setMode,camera,setCamera,light,setLight,original,setOriginal,locks,setLocks,flip,setFlip,path,setPath,peer,setPeer,choice,setChoice,playing,setPlaying,primary,setPrimary,entry};
+  return {stage,time,comparison,setComparison,mode,setMode,camera,setCamera,light,setLight,original,setOriginal,locks,setLocks,flip,setFlip,path,setPath,peer,setPeer,choice,setChoice,playing,setPlaying,primary,setPrimary,entry};
 }
 
 export function MotionStudio(props: MotionProps & {controls:ReturnType<typeof useStudioControls>;rig:Rig;sheet:Sheet;update:(sheet:Sheet)=>void}) {
@@ -39,14 +43,15 @@ export function MotionStudio(props: MotionProps & {controls:ReturnType<typeof us
   const pair=mode==='pair';
   const [actors,setActors]=useState<Actor[]>([]), [clips,setClips]=useState<string[]>([]);
   const [error,setError]=useState(false), [residual,setResidual]=useState<number>();
-  const canvas=useRef<HTMLCanvasElement>(null), stage=useRef<ReturnType<typeof createStage> | undefined>(undefined);
-  const bone=options.bone??-1, name=rig.bones[bone]?.name, time=useRef(0);
+  const canvas=useRef<HTMLCanvasElement>(null);
+  const bone=options.bone??-1, name=rig.bones[bone]?.name, {stage,time,comparison}=props.controls;
   const frame=Math.min(rig.clip.frames-1,Math.round(viewer.position*rig.clip.rate));
   const appearance=JSON.stringify(props.assets?.filter(c=>c.geometry||c.changes.length));
   const key=JSON.stringify(['km.pose',paths.selectedGame,model]);
   const select=(i:number)=>{ void viewer.playback('pause'); onOptions({...options,bone:i}); };
   const state=useRef(()=>({} as ReturnType<Parameters<typeof createStage>[2]>));
   state.current=()=>({sheet:original?empty:sheet,frame,bone,path,camera,light,time:time.current,select,
+    comparison:!original&&comparison?.layers===sheet.layers?comparison.rig:undefined,
     drag:(tip:number,target:Vector3)=>{
       if (props.disabled || original || locks.includes(rig.bones[tip].name)) return;
       try {
@@ -122,30 +127,36 @@ export function MotionStudio(props: MotionProps & {controls:ReturnType<typeof us
   const activeClips=primary?viewer.info?.clips??[]:clips;
   const chooseClip=primary?props.onAnimation:setChoice;
   const cycle=(id:string,values:string[],value:number,set:(i:number)=>void)=>
-    <select aria-label={t('tools.'+id)} value={value} onChange={e=>set(+e.target.value)}>
-      {values.map((v,i)=><option key={v} value={i}>{t('tools.'+v)}</option>)}</select>;
+    <CatalogOptionInput site="motion-setting" label={t('tools.'+id)}
+      value={value}
+      options={values.map((v, value) => ({ value, label: t('tools.' + v) }))}
+      onChange={choiceValue => set(+choiceValue)} />;
   return <>
     <div className="motion-controls">{['pose','pair'].map(k=><button type="button" key={k} aria-pressed={mode===k}
       onClick={()=>{setMode(mode===k?'':k);setOriginal(false);}}>{t('tools.'+k)}</button>)}</div>
     {mode && <>
       {surface && createPortal(<canvas aria-label={t('tools.'+mode)} ref={canvas}/>,surface)}
-      {error?<small role="alert">{t('motion.error')}</small>:!actors.length?<small>{t('modelViewer.loading')}</small>:null}
+      {error?<PublishedInlineEditorError as="small" domain="workflow.modelViewer" message={t('motion.error')} />:!actors.length?<small>{t('modelViewer.loading')}</small>:null}
       <div className="motion-controls">
         {cycle('camera',['front','left','right','field'],camera,setCamera)}
         {cycle('light',['day','sunset','night'],light,setLight)}
         <button type="button" aria-pressed={original} onClick={()=>setOriginal(!original)}>{t('modelWorkspace.originalReference')}</button>
       </div>
       {pair ? <>
-        <select aria-label={t('tools.pair')} value={peer} onChange={e=>{setPeer(e.target.value);setChoice('');}}>
-          {catalog.filter(m=>m.category==='pokemon'||m.id===model).map(m=><option key={m.id} value={m.id}>{m.name} {m.form} {m.shiny?'★':''} {m.gender}</option>)}
-        </select>
+        <CatalogOptionInput site="motion-peer" label={t('tools.pair')}
+          value={peer}
+          options={catalog.filter(m => m.category === 'pokemon' || m.id === model).map(m => ({
+            value: m.id, label: [m.name, m.form, m.shiny ? '★' : '', m.gender].filter(Boolean).join(' ')
+          }))}
+          onChange={choiceValue => {setPeer(choiceValue);setChoice('');}} />
         <div className="motion-controls">
           <button type="button" aria-pressed={primary} onClick={()=>setPrimary(true)}>1. {entry?.name??model}</button>
           <button type="button" aria-pressed={!primary} onClick={()=>setPrimary(false)}>2. {catalog.find(m=>m.id===peer)?.name??peer}</button>
         </div>
-        <select aria-label={t('modelViewer.animation')} value={primary?rig.clip.id:actors[1]?.rig.clip.id??choice} onChange={e=>chooseClip(e.target.value)}>
-          {activeClips.map(c=><option key={c}>{c}</option>)}
-        </select>
+        <CatalogOptionInput site="motion-clip" label={t('modelViewer.animation')}
+          value={primary?rig.clip.id:actors[1]?.rig.clip.id??choice}
+          options={activeClips.map(value => ({ value, label: value }))}
+          onChange={chooseClip} />
         <div className="motion-controls">
           {Object.entries(actions).map(([key,re])=>{
             const id=activeClips.find(c=>re.test(c));

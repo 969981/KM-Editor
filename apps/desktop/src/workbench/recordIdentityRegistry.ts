@@ -123,6 +123,7 @@ const registrations = {
   endgameScenes: sourceRevisionBound('endgameScenes', 'mission slot and exact source revision'),
   sideMission103: sourceRevisionBound('sideMission103', 'mission slot and exact source revision'),
   sideMission104: sourceRevisionBound('sideMission104', 'mission slot and exact source revision'),
+  sideMission111: sourceRevisionBound('sideMission111', 'mission slot and exact source revision'),
   titleCard: sourceRevisionBound('titleCard', 'game language and exact source revision'),
   angeFight: sourceRevisionBound(
     'angeFight',
@@ -144,6 +145,7 @@ const registrations = {
   trainerDynamax: operationScoped('trainerDynamax'),
   marnieBoosts: fixedSchemaSlot('marnieBoosts', 'Wyndon cheering answer outcomes'),
   dynamicGymLeaders: fixedSchemaSlot('dynamicGymLeaders', 'Gym Leader choice'),
+  weatherman: fixedSchemaSlot('weatherman', 'Weatherman'),
   restoreMissingPokemon: intrinsic('restoreMissingPokemon', 'restoration definition ID and species/form identity'),
   shakingTrees: intrinsic('shakingTrees', 'placement member, stored zone ID and tree actor hash'),
   heldItemChance: sourceRevisionBound('heldItemChance', 'personal record, species and form plus exact source revision'),

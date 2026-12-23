@@ -49,6 +49,7 @@ import { type TitanSwapperWorkflow } from './bridge/titanSwapperContracts';
 import { type SummaryStatsWorkflow } from './bridge/summaryStatsContracts';
 import { type MarnieBoostsWorkflow } from './bridge/marnieBoostsContracts';
 import { type DynamicGymLeadersWorkflow } from './bridge/dynamicGymLeadersContracts';
+import { type WeathermanWorkflow } from './bridge/weathermanContracts';
 import type { RestorationWorkflow } from './bridge/restorationContracts';
 import { type ShakingTreesWorkflow } from './bridge/shakingTreesContracts';
 import { type HeldItemChanceWorkflow } from './bridge/heldItemChanceContracts';
@@ -134,7 +135,7 @@ export const workflowNavigationGroups: WorkflowNavigationGroup[] = [
     label: 'Side Missions',
     labelKey: 'workbench.navigation.sideMissions',
     games: ['za'],
-    sectionIds: ['sideMission70', 'sideMission96', 'sideMission103', 'sideMission104']
+    sectionIds: ['sideMission70', 'sideMission96', 'sideMission103', 'sideMission104', 'sideMission111']
   },
   {
     id: 'economy',
@@ -166,6 +167,7 @@ export const workflowNavigationGroups: WorkflowNavigationGroup[] = [
       'fairyGymBoosts',
       'marnieBoosts',
       'dynamicGymLeaders',
+      'weatherman',
       'shakingTrees',
   'restoreMissingPokemon',
       'heldItemChance',
@@ -231,10 +233,12 @@ export const sharedStagedEditorSectionIds = new Set<WorkbenchSection>([
   'endgameScenes',
   'sideMission103',
   'sideMission104',
+  'sideMission111',
   'titleCard',
   'summaryStats',
   'marnieBoosts',
   'dynamicGymLeaders',
+  'weatherman',
   'shakingTrees',
   'restoreMissingPokemon',
   'heldItemChance',
@@ -287,6 +291,7 @@ export const sharedStagedEditorDomains = new Set([
   'workflow.summaryStats',
   'workflow.marnieBoosts',
   'workflow.dynamicGymLeaders',
+  'workflow.weatherman',
   'workflow.shakingTrees',
   'workflow.restoreMissingPokemon',
   'workflow.heldItemChance',
@@ -389,10 +394,12 @@ export type LoadedWorkflowStateBySection = {
   endgameScenesWorkflow: MissionPokemonWorkflow | null;
   sideMission103Workflow: MissionPokemonWorkflow | null;
   sideMission104Workflow: MissionPokemonWorkflow | null;
+  sideMission111Workflow: MissionPokemonWorkflow | null;
   titleCardWorkflow: TitleCardWorkflow | null;
   summaryStatsWorkflow: SummaryStatsWorkflow | null;
   marnieBoostsWorkflow: MarnieBoostsWorkflow | null;
   dynamicGymLeadersWorkflow: DynamicGymLeadersWorkflow | null;
+  weathermanWorkflow: WeathermanWorkflow | null;
   shakingTreesWorkflow: ShakingTreesWorkflow | null;
   restoreMissingPokemonWorkflow: RestorationWorkflow | null;
   heldItemChanceWorkflow: HeldItemChanceWorkflow | null;
@@ -556,6 +563,8 @@ export function getLoadedWorkflowStateForSection(
       return state.sideMission103Workflow !== null;
     case 'sideMission104':
       return state.sideMission104Workflow !== null;
+    case 'sideMission111':
+      return state.sideMission111Workflow !== null;
     case 'titleCard':
       return state.titleCardWorkflow !== null;
     case 'titanSwapper':
@@ -576,6 +585,8 @@ export function getLoadedWorkflowStateForSection(
       return state.marnieBoostsWorkflow !== null;
     case 'dynamicGymLeaders':
       return state.dynamicGymLeadersWorkflow !== null;
+    case 'weatherman':
+      return state.weathermanWorkflow !== null;
     case 'raidDens':
       return state.raidDensWorkflow !== null;
     case 'pokeJobs':

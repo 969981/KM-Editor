@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 
-import { Clapperboard, Save, X } from 'lucide-react';
+import { Save, X } from 'lucide-react';
 import { Fragment, useEffect, useId, useState, type ReactNode } from 'react';
 import type { EditSession } from '../../bridge/contracts';
 import { endgameActorLabel } from '../../bridge/missionPokemonContracts';
@@ -14,13 +14,14 @@ import { FocusedEditorWorkspace } from '../../components/FocusedEditorWorkspace'
 import { SearchableOptionInput } from '../../components/SearchableOptionInput';
 import { WorkflowPanelOutputSections, type WorkflowPanelOutput } from '../../components/workflowPanels';
 import { useLocalization } from '../../localization';
+import { getWorkbenchCapabilityRegistration } from '../../workbench/capabilityRegistry';
 import './mainMission20Section.css';
 
 const missionSlugs = {
   mainMission20: 'main-mission-20', mainMission35: 'main-mission-35',
   sideMission70: 'side-mission-70', sideMission96: 'side-mission-96',
   sideMission103: 'side-mission-103', sideMission104: 'side-mission-104',
-  endgameScenes: 'endgame-scenes'
+  sideMission111: 'side-mission-111', endgameScenes: 'endgame-scenes'
 } as const;
 const sceneStarts = ['gengar', 'kangaskhan', 'scizor', 'falinks', 'blastoise', 'lopunny',
   'salamence', 'houndoom1', 'gardevoir', 'metagross', 'pinsir'];
@@ -51,6 +52,7 @@ export function MissionPokemonSection<SlotId extends string>({ section, renderPo
   const id = useId();
   const [drafts, setDrafts] = useState<Partial<Record<SlotId, MainMission20Pokemon>>>({});
   const slug = missionSlugs[section];
+  const Icon = getWorkbenchCapabilityRegistration(section).icon;
   const title = t('workbench.section.' + slug + '.label');
   const sceneOnly = section === 'sideMission96' || section === 'sideMission104';
   const sceneLabel = t(sceneOnly ? 'sideMissionScene.title' : section + '.scene');
@@ -102,7 +104,7 @@ export function MissionPokemonSection<SlotId extends string>({ section, renderPo
     <FocusedEditorWorkspace>
       <section className="panel wide-panel main-mission-20-panel" aria-labelledby={`${id}-heading`}>
         <div className="panel-heading">
-          <Clapperboard size={20} aria-hidden="true" />
+          <Icon size={20} aria-hidden="true" />
           <h2 id={`${id}-heading`}>{title}</h2>
         </div>
         <EditorSessionBar canEdit={canEdit} isEditing={session !== null} isStarting={isEditStarting}

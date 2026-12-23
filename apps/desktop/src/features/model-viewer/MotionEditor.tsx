@@ -1,4 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
+import { PublishedInlineEditorError } from '../../components/CommonEditorDiagnostics';
+import { DraftReview } from './ModelDesk';
 import { cancelled, useModelFailure } from './useModelFailure';
 import { SearchableOptionInput } from '../../components/SearchableOptionInput';
 import { createPortal } from 'react-dom';
@@ -7,11 +9,12 @@ import { useLocalization } from '../../localization';
 import type { ProjectPaths } from '../../bridge/contracts';
 import { useModelDraft, useModelHistory } from './ModelEditHistory';
 import { MotionStudio, useStudioControls, type StudioProps } from './MotionStudio';
-import type { AssetChange } from './modelTextureBridge';
+import type { AssetChange, ModelProperties } from './modelTextureBridge';
 import type { ModelViewOptions, useModelViewport } from './useModelViewport';
 import { assignMotion, bake, blankLayer, type Rig, type Sheet } from './motion';
 import { storage } from './ModelProjects';
 import { loadRig, readSheet, projectSchema, type Project } from './motionBridge';
+import { MotionWorkshop } from './MotionWorkshopPanel';
 import { MotionCompose } from './MotionCompose';
 import type { Segment } from './motionTools';
 import { MotionGround } from './MotionGround';
@@ -27,9 +30,10 @@ function subscribe(listener: () => void) {
   return () => { subscribers.delete(listener); };
 }
 if(typeof indexedDB!=='undefined')void storage<Project[]>('motion').then(items=>{
-  if(items&&!shelf.length){shelf=items.map(item=>projectSchema.parse(item));subscribers.forEach(fn=>fn());}
+  if(items&&!shelf.length){setLibrary(items.map(item=>projectSchema.parse(item)));}
 }).catch(()=>{});
 function setLibrary(items: Project[]) {
+  items=items.map(item=>item.libraryId?item:{...item,libraryId:crypto.randomUUID()});
   void storage('motion',items).catch(()=>{});
   shelf = items;
   subscribers.forEach(fn => fn());
@@ -37,6 +41,7 @@ function setLibrary(items: Project[]) {
 
 type Draft = { rig: Rig; sheet: Sheet };
 export type MotionProps = StudioProps & {
+  properties?: ModelProperties|null; revealInspector?:()=>void;
   paths: ProjectPaths; model: string; saved: AssetChange[]; assets?: AssetChange[]; viewer: ReturnType<typeof useModelViewport>;
   active: boolean; options: ModelViewOptions; onOptions: (value: ModelViewOptions) => void;
   disabled: boolean; onStage: (model: string, change: AssetChange | AssetChange[]) => Promise<boolean>;
@@ -94,8 +99,21 @@ export function MotionEditor(props: MotionProps) {
   const invalidMotion = staged === null || savedCompanion === null || prepared.some(entry => entry.error);
   useModelFailure(active && clip && failure || null, t('motion.error'));
   useModelFailure(active && invalidMotion ? 'KM-MODEL-MOTION-VALIDATION-FAILED' : null, t('motion.limit'));
-  if (!active) return null;
-  if (!clip || !rig || staged === null || savedCompanion === null) return <small role="status">{t(!clip ? 'motion.choose' : staged === null || savedCompanion === null ? 'motion.error' : failure ? 'motion.error' : 'modelViewer.loading')}</small>;
+  const review=prepared.length>0 ? <DraftReview label={t('mesh.animation')}>
+    {[...new Set(Object.values(drafts).map(d=>d.rig.id))].map(id=>{
+      const {rig}=Object.values(drafts).find(d=>d.rig.id===id)!;
+      const group=prepared.filter(p=>drafts[p.asset].rig.id===id);
+      return <div key={id} className="desk-change">
+        <strong data-localization-ignore="true">{rig.clip.id}</strong>
+        {group.map(p=><small key={p.asset} data-localization-ignore="true">{p.asset}</small>)}
+        {rig.bindings.length>1 && <small>{t('motion.shared')}</small>}
+        <button type="button" disabled={locked} onClick={()=>edit(old=>Object.fromEntries(
+          Object.entries(old).filter(([,d])=>d.rig.id!==id)),t('motion.discard'),'revert'+id)}>{t('motion.discard')}</button>
+      </div>;
+    })}
+  </DraftReview> : null;
+  if (!active) return review;
+  if (!clip || !rig || staged === null || savedCompanion === null) return <>{review}<small role="status">{t(!clip ? 'motion.choose' : staged === null || savedCompanion === null ? 'motion.error' : failure ? 'motion.error' : 'modelViewer.loading')}</small></>;
   const current = prepared.find(p => p.asset === rig.id);
   const extra = prepared.find(p => p.asset === companion?.id);
   const primary: Sheet = drafts[rig.id]?.sheet ?? staged ?? empty;
@@ -104,7 +122,7 @@ export function MotionEditor(props: MotionProps) {
     if (locked) return;
     setFailure('');
     const next = { ...drafts };
-    if (!companion || sheet.layers !== value.layers || sheet.markers !== value.markers || sheet.original !== value.original || sheet.timing !== value.timing || sheet.fresh !== value.fresh || sheet.root !== value.root)
+    if (!companion || sheet.shots !== value.shots || sheet.effects !== value.effects || sheet.strips !== value.strips || sheet.controls !== value.controls || sheet.layers !== value.layers || sheet.markers !== value.markers || sheet.original !== value.original || sheet.timing !== value.timing || sheet.fresh !== value.fresh || sheet.root !== value.root)
       next[rig.id] = { rig, sheet: companion ? { ...value, signals: undefined } : value };
     if (companion && (sheet.signals !== value.signals || sheet.timing?.rate !== value.timing?.rate))
       next[companion.id] = { rig, sheet: { ...empty, signals: value.signals ?? [],
@@ -125,8 +143,12 @@ export function MotionEditor(props: MotionProps) {
     if (locked || !asset) return;
     setFailure(''); setBusy(true); history?.lock(true);
     try {
-      const batch = linkedTiming && signalChange ? [asset, signalChange] : [asset];
-      if (await onStage(model, batch.length === 1 ? asset : batch)) {
+      const batch = (linkedTiming && signalChange ? [asset, signalChange] : [asset]).map(item => {
+        const prior = (props.assets ?? saved).find(c => c.asset === item.asset);
+        if (prior?.restore || prior && prior.sourceHash !== item.sourceHash) throw Error('source');
+        return prior?.structure ? {...item,structure:prior.structure} : item;
+      });
+      if (await onStage(model, batch.length === 1 ? batch[0] : batch)) {
         replace(without(...batch.map(item => item.asset))); history?.clear();
       }
       else setFailure('KM-MODEL-MOTION-STAGE-FAILED');
@@ -169,10 +191,12 @@ export function MotionEditor(props: MotionProps) {
     {companion && extra && !linkedTiming && <button type="button" disabled={locked || !signalChange} onClick={() => void stage(signalChange)}>{t('motion.stageTracks')}</button>}
     {prepared.some(p => p.asset !== rig.id && p.asset !== companion?.id) && <div className="motion-controls">{prepared.map(p =>
       <button type="button" key={p.asset} onClick={() => props.onAnimation(drafts[p.asset].rig.clip.id)}>{drafts[p.asset].rig.clip.id}</button>)}</div>}
-    {(failure || current?.error || extra?.error) && <p role="alert">{t(current?.error || extra?.error ? 'motion.limit' : 'motion.error')}</p>}
+    {(failure || current?.error || extra?.error) && <PublishedInlineEditorError domain="workflow.modelViewer" message={t(current?.error || extra?.error ? 'motion.limit' : 'motion.error')} />}
     <fieldset disabled={locked}>
+      {review}
       <MotionStudio {...props} controls={controls} rig={rig} sheet={sheet} update={update} disabled={locked} />
       <MotionGround {...props} rig={rig} sheet={sheet} update={update} />
+      <MotionWorkshop key={'workshop'+rig.id} studio={controls} {...props} project={project} update={update} library={library} change={current ? change : saved.find(c => c.asset === rig.id)} />
       <MotionCompose key={'compose'+rig.id} rig={rig} sheet={sheet} update={update} clip={segment} copy={setSegment}
         frame={Math.min(frames-1, Math.round(viewer.position*rate))} bone={props.options.bone ?? -1} />
       <MotionControls key={rig.id} {...props} disabled={locked} rig={rig} sheet={sheet} update={update} preview={setTrial}
