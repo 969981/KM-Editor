@@ -53,6 +53,7 @@ public static class SwShRestorationCompatibility
             SwShRestorationWriter.Camp => item.Key.EndsWith($"poke_{species:0000}_XX_X.bin", StringComparison.Ordinal)
                 || new[] { "motion", "face", "ball", "turning" }.Any(g => item.Key.EndsWith($"poke_{g}_{species:0000}_00_0.bin", StringComparison.Ordinal)),
             SwShRestorationWriter.File => item.Path == $"romfs/bin/archive/pokemon/pm{species:0000}_00.gfpak"
+                || item.Path == $"romfs/bin/archive/pokemon/pm{species:0000}_00_rare.gfpak"
                 || item.Path == $"romfs/bin/archive/gpokemon/pm{species:0000}_00.gfpak"
                 || item.Path == $"romfs/bin/appli/icon_pokemon/poke_icon_{species:0000}_00s_n.bntx"
                 || item.Path == $"romfs/bin/pml/evolution/evo_{species:000}.bin"
