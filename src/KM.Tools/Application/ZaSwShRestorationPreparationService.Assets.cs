@@ -40,7 +40,7 @@ public sealed partial class ZaSwShRestorationPreparationService
             SwShRestorationGenderAudit.RequireModels(Donor(profile.PlaAssets ? "bin/pokemon/table/poke_resource_table.trpmcatalog"
                     : "ik_pokemon/catalog/catalog/poke_resource_table.trpmcatalog"),
                 profile.SourceSpecies ?? species, identity.Form, genders.ToDictionary(g => g, ModelPath));
-            var declaredMeshes = genders.SelectMany(g => new TrinityPreviewReader(Donor, topOriginMaterialUv: true)
+            var declaredMeshes = genders.SelectMany(g => TrinityPreviewReader.ForRestoration(Donor, topOriginMaterialUv: true)
                 .Load(profile.PlaAssets ? ModelPath(g) : "ik_pokemon/data/" + ModelPath(g)).Primitives.Select(p => p.Name)).ToHashSet(StringComparer.Ordinal);
             var result = genders.SelectMany(g => Assets(species, g, profile, identity.Form, declaredMeshes)).ToList();
             var icon = SwShRestorationPartyIcons.Create(species, Native, token, identity.Form, textureEncoding);
@@ -68,7 +68,7 @@ public sealed partial class ZaSwShRestorationPreparationService
                 ?? Path.GetFileNameWithoutExtension(path).Replace(sourceStem, stem, StringComparison.Ordinal);
             var graph = ModelAssetGraph.Read(new[] { (sourceFolder + sourceStem + ".trmdl", (string?)null),
                 (sourceFolder + sourceStem + "_rare.trmtr", null), (plaResources?.BaseAnimation ?? sourceAnimationFolder + sourceStem + "_base.tracn", null) }, (path, _) => Donor(path));
-            var sourceScene = new TrinityPreviewReader(Donor, topOriginMaterialUv: true).Load(sourceFolder + sourceStem + ".trmdl");
+            var sourceScene = TrinityPreviewReader.ForRestoration(Donor, topOriginMaterialUv: true).Load(sourceFolder + sourceStem + ".trmdl");
             var formVisibilityMeshes = FormVisibilityMeshes(species, sourceStem, sourceFolder, sourceScene);
             Report("reading");
             var materialBytes = Donor(sourceFolder + sourceStem + ".trmtr");
@@ -83,6 +83,7 @@ public sealed partial class ZaSwShRestorationPreparationService
             foreach (var name in tangentBodies.Keys) tangentGeometry.Add(name, new(0, 0, 1));
             sourceScene = ZaSwShLayerSurface.Geometry(sourceScene, layerSurfaceContracts);
             sourceScene = ZaSwShDisplacedUnlit.Geometry(sourceScene, unlitContracts);
+            SwShRestorationPreparationService.RequireDisplacementUvs(sourceScene);
             sourceScene = RequireFresnelGeometry(sourceFolder + sourceStem + ".trmdl", sourceScene, materialBytes, tangentGeometry);
             var preservedUvMaterials = tangentGeometry.Keys.Concat(unlitContracts.Keys).Concat(layerSurfaceContracts.Keys).ToHashSet(StringComparer.Ordinal);
             var scene = NormalizeUvs(sourceScene, true, preservedUvMaterials);
@@ -339,10 +340,11 @@ public sealed partial class ZaSwShRestorationPreparationService
                     ?? throw new InvalidDataException("Z-A shiny materials are missing.") : null;
                 var sourceMaterialBytes = rare ? Donor(variant!.Materials.Single()) : materialBytes;
                 var variantScene = rare ? NormalizeUvs(RequireFresnelGeometry(sourceFolder + sourceStem + ".trmdl",
-                    new TrinityPreviewReader(Donor, topOriginMaterialUv: true).Load(sourceFolder + sourceStem + ".trmdl", variant), sourceMaterialBytes, tangentGeometry), true,
+                    TrinityPreviewReader.ForRestoration(Donor, topOriginMaterialUv: true).Load(sourceFolder + sourceStem + ".trmdl", variant), sourceMaterialBytes, tangentGeometry), true,
                     preservedUvMaterials) : scene;
                 variantScene = ZaSwShLayerSurface.Geometry(variantScene, layerSurfaceContracts);
                 variantScene = ZaSwShDisplacedUnlit.Geometry(variantScene, unlitContracts);
+                if (rare) SwShRestorationPreparationService.RequireDisplacementUvs(variantScene);
                 var paletteTangent = ZaSwShTangentBody.Contracts(sourceMaterialBytes, sourceScene);
                 if (paletteTangent.Count != tangentBodies.Count || tangentBodies.Any(p =>
                     !paletteTangent.TryGetValue(p.Key, out var contract) || contract.Program != p.Value.Program))
@@ -1714,8 +1716,9 @@ public sealed partial class ZaSwShRestorationPreparationService
                 ?? throw new InvalidDataException("Base-form camp donor identity is missing.");
             var stem = BaseCampResourceStem(resourceStem, species, form);
             var folder = $"ik_pokemon/data/{stem[..6]}/{stem}/";
-            var source = new TrinityPreviewReader(Donor, topOriginMaterialUv: true).Load(folder + stem + ".trmdl");
+            var source = TrinityPreviewReader.ForRestoration(Donor, topOriginMaterialUv: true).Load(folder + stem + ".trmdl");
             if (source.Rig.Warnings.Length > 0) throw new InvalidDataException("Base-form camp rig requires another conversion adapter.");
+            SwShRestorationPreparationService.RequireDisplacementUvs(source);
             var graph = ModelAssetGraph.Read(new[] { (folder + stem + "_base.tracn", (string?)null) }, (path, _) => Donor(path));
             var sourceBones = source.Rig.Bones.ToDictionary(b => b.Name, StringComparer.Ordinal);
             var branchAnchors = BaseCampBranchAnchors(resourceStem, species, form, source.Rig.Bones, scene.Rig.Bones);
@@ -2168,8 +2171,9 @@ public sealed partial class ZaSwShRestorationPreparationService
                 if (species is 666 or 676)
                     SwShRestorationGenderAudit.RequireSharedModel(Donor("ik_pokemon/catalog/catalog/poke_resource_table.trpmcatalog"),
                         species, form - 11, path["ik_pokemon/data/".Length..]);
-                var sibling = new TrinityPreviewReader(Donor, topOriginMaterialUv: true).Load(path);
+                var sibling = TrinityPreviewReader.ForRestoration(Donor, topOriginMaterialUv: true).Load(path);
                 if (sibling.Rig.Warnings.Length != 0) throw new InvalidDataException("Shared form visibility sibling requires another model adapter.");
+                SwShRestorationPreparationService.RequireDisplacementUvs(sibling);
                 meshes.UnionWith(sibling.Primitives.Select(p => p.Name));
             }
             return meshes;

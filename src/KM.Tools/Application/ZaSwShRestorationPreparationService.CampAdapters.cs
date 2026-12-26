@@ -26,9 +26,10 @@ public sealed partial class ZaSwShRestorationPreparationService
             var targetStem = Profile(new(species, form)).ResourceStem!;
             var stem = $"pm{species:0000}_00_00";
             var prefix = $"ik_pokemon/data/{stem[..6]}/{stem}/{stem}";
-            var source = new TrinityPreviewReader(Donor, topOriginMaterialUv: true).Load(prefix + ".trmdl");
+            var source = TrinityPreviewReader.ForRestoration(Donor, topOriginMaterialUv: true).Load(prefix + ".trmdl");
             if (source.Rig.Warnings.Length != 0)
                 throw new InvalidDataException("Camp calibration source rig is unsupported.");
+            SwShRestorationPreparationService.RequireDisplacementUvs(source);
             var graph = ModelAssetGraph.Read([(prefix + "_base.tracn", (string?)null)], (path, _) => Donor(path));
             var originals = graph.Where(r => r.Id.EndsWith(".tranm", StringComparison.Ordinal))
                 .ToDictionary(r => int.Parse(Path.GetFileNameWithoutExtension(r.Id)[(stem.Length + 1)..].Split('_')[0]),

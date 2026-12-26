@@ -12,6 +12,14 @@ namespace KM.Tools.Application;
 
 public sealed partial class SwShRestorationPreparationService
 {
+    // Only a qualified geometry adapter can supply a missing second UV set.
+    internal static void RequireDisplacementUvs(PreviewScene scene)
+    {
+        foreach (var primitive in scene.Primitives)
+            if (primitive.SecondaryUv is null && primitive.Material.Surface?.Motion is { Displaced: true } motion && motion.Controls[1] == 1)
+                throw new InvalidDataException("Source displacement requires secondary UVs: " + primitive.Name);
+    }
+
     private sealed partial class Preparation
     {
         private static readonly IReadOnlyDictionary<string, string> NativeClips = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -36,7 +44,7 @@ public sealed partial class SwShRestorationPreparationService
                 profile.SourceSpecies ?? species, pokemon.Form, variants.ToDictionary(v => v.Gender, v => $"{v.Source[..6]}/{v.Source}/{v.Source}.trmdl"));
             var scenes = variants.ToDictionary(v => v.Gender, v =>
             {
-                var scene = new TrinityPreviewReader(Donor).Load($"pokemon/data/{v.Source[..6]}/{v.Source}/{v.Source}.trmdl");
+                var scene = TrinityPreviewReader.ForRestoration(Donor).Load($"pokemon/data/{v.Source[..6]}/{v.Source}/{v.Source}.trmdl");
                 if (pokemon == new SwShPokemonIdentity(981, 0))
                     scene = SvSwShCornealSections.SplitFarigiraf(scene, Donor($"pokemon/data/{v.Source[..6]}/{v.Source}/{v.Source}.trmtr"));
                 if (pokemon == new SwShPokemonIdentity(1018, 0))
@@ -85,6 +93,7 @@ public sealed partial class SwShRestorationPreparationService
             // Supply qualified missing attributes before splitting material names
             // and compacting vertices, so every converted section retains them.
             scene = ZaSwShLayerSurface.Geometry(scene, surfaceContracts);
+            RequireDisplacementUvs(scene);
             var flameAtlas = profile.NativeFlames && SvSwShFlameMaterial.IsUndisplaced(materialBytes);
             var targetScene = UniqueMaterials(profile.CompactResources ? CompactGeometry(scene) : scene);
             if (profile.StaticUvScales is not null)
