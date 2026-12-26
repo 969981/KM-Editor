@@ -9,6 +9,13 @@ namespace KM.Formats.Models;
 public sealed class TrinityPreviewReader(Func<string, byte[]> read, bool topOriginMaterialUv = false, bool tintSubsurfaceByBaseColor = false,
     bool preserveSourceSkinWeights = false)
 {
+    // Restoration converts the source material and validates its UV inputs in the
+    // target shader adapter. Keep displacement data intact until that step.
+    private bool PreserveDisplacement { get; init; }
+
+    public static TrinityPreviewReader ForRestoration(Func<string, byte[]> read, bool topOriginMaterialUv = false) =>
+        new(read, topOriginMaterialUv) { PreserveDisplacement = true };
+
     private readonly List<PreviewTexture> textures = [];
     private readonly Dictionary<string, int> textureIndices = new(StringComparer.Ordinal);
     private readonly Dictionary<string, PreviewMaterial> materials = new(StringComparer.Ordinal);
@@ -291,7 +298,7 @@ public sealed class TrinityPreviewReader(Func<string, byte[]> read, bool topOrig
                 if (indices[n] >= count) throw new InvalidDataException("Triangle refers to a missing vertex.");
             }
             if (!materials.TryGetValue(Required(metadata.Text(part, 3)), out var material)) throw new InvalidDataException("Mesh material is missing.");
-            if (material.Surface?.Motion is { Displaced: true } motion)
+            if (!PreserveDisplacement && material.Surface?.Motion is { Displaced: true } motion)
             {
                 if (motion.Controls[1] == 1 && secondary == null)
                 {

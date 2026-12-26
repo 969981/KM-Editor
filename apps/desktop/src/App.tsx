@@ -122,6 +122,7 @@ import {
   trainerSlotNeedsMaxIvDraft
 } from './features/trainers/trainerBatchUpdates';
 import {
+  type ComponentProps,
   type Dispatch,
   type ReactNode,
   type SetStateAction,
@@ -458,7 +459,7 @@ import { CategorySettings } from './features/categories/CategorySettings';
 import { isCustomCategoryId } from './features/categories/categoryLayout';
 import { AppSidebar } from './components/AppSidebar';
 import { WorkspaceHeader } from './components/WorkspaceHeader';
-import { LoadingProgress, LoadingProgressBar, LoadingProgressSteps } from './components/LoadingProgress';
+import { ElapsedTime, LoadingProgress, LoadingProgressBar, LoadingProgressSteps } from './components/LoadingProgress';
 import { EditorOperationProgress, useEditorOperationProgress, type EditorProgressDetails } from './components/EditorOperationProgress';
 import {
   TrainerPartySlotContextMenu,
@@ -674,6 +675,7 @@ import {
   insertCanonicalTextControl,
   normalizeEditorTextInput
 } from './features/text/textControlPresentation';
+import { TextBoxPreview, textControlIcons } from './features/text/TextBoxPreview';
 import {
   createShopInventoryUpdateValue,
   getNextShopInventoryDraftId,
@@ -759,7 +761,7 @@ import { CompatibilityActions } from './features/pokemon/CompatibilityActions';
 import { ItemEvolutionIntegrity, itemEvolutionField } from './features/pokemon/ItemEvolutionIntegrity';
 import { MegaLearnsetSync } from './features/pokemon/MegaLearnsetSync';
 import { compatibilityEntryEnabled, compatibilityGroupField, compatibilityGroupValue, compatibilityToggleValues, isMoveListCompatibility } from './features/pokemon/compatibilityDrafts';
-import { ShopPendingRemovals } from './features/shops/ShopPendingRemovals';
+import { PendingChanges } from './features/changes/PendingChanges';
 import { OutputHistoryPage, type HistoryChange, type HistoryChangeFormatter } from './features/output-safety/OutputHistoryPage';
 import { createHistoryDisplayContext, loadHistoryDisplayContext } from './features/output-safety/historyDisplayContext';
 import { restorePendingShopInventoryRow } from './features/shops/shopPendingInventory';
@@ -883,6 +885,7 @@ export type EditorUiFamily = 'swsh' | 'sv' | 'za';
 type TrinityCacheMode = SvCacheMode | ZaCacheMode | SwShCacheMode | PlaCacheMode;
 type TrinityCacheStatus = SvCacheStatus | ZaCacheStatus | SwShCacheStatus | PlaCacheStatus;
 type ProjectCacheApplyPause = Readonly<{
+  status?: TrinityCacheStatus;
   runId: number;
   scopeKey: string;
 }>;
@@ -890,24 +893,28 @@ type ProjectCacheApplyPause = Readonly<{
 const textControlInserts = [
   {
     display: '\\n',
+    icon: textControlIcons.lineBreak,
     labelKey: 'text.controls.lineBreak.label',
     titleKey: 'text.controls.lineBreak.insertHelp',
     value: '\\n'
   },
   {
     display: '\\t',
+    icon: textControlIcons.tab,
     labelKey: 'text.controls.tab.label',
     titleKey: 'text.controls.tab.insertHelp',
     value: '\\t'
   },
   {
     display: '\\c',
+    icon: textControlIcons.waitClear,
     labelKey: 'text.controls.waitClear.label',
     titleKey: 'text.controls.waitClear.insertHelp',
     value: '\\c'
   },
   {
     display: '\\r',
+    icon: textControlIcons.waitScroll,
     labelKey: 'text.controls.waitScroll.label',
     titleKey: 'text.controls.waitScroll.insertHelp',
     value: '\\r'
@@ -2062,7 +2069,7 @@ function useSelectEditableFieldContents() {
     let pointerFocusTarget: HTMLInputElement | HTMLTextAreaElement | null = null;
     const selectTarget = (target: EventTarget | null) => {
       const field = getSelectableTextField(target);
-      if (field === null || field.value.length === 0) {
+      if (field === null || field.value.length === 0 || field.hasAttribute('data-preserve-selection')) {
         return;
       }
 
@@ -2919,6 +2926,12 @@ export function App({
     isCurrentSvCacheScope && hasSvCacheRequestError;
   const currentSvCacheWarmupError =
     isCurrentSvCacheScope && hasSvCacheWarmupError;
+  const cacheTiming = useProjectCacheTiming(
+    isCurrentSvCacheScope && selectedGame && health && hasValidProjectCacheSource(selectedGame, health)
+      ? svCacheScopeKey : null,
+    isSvCacheRefreshing || isSvCacheWarming || (!currentSvCacheRequestError && !currentSvCacheWarmupError &&
+      (!currentSvCacheStatus || currentSvCacheStatus.warmupCompleted < currentSvCacheStatus.warmupTotal))
+  );
   const ordinaryDraftProjectContext = useMemo<OrdinaryDraftProjectContext | null>(
     () =>
       selectedGame && activeProjectId
@@ -8166,7 +8179,7 @@ export function App({
       try {
         initialStatus =
           knownStatus ??
-          (await getProjectCacheStatusForGame(bridge, paths.selectedGame, paths)).status;
+          (await getProjectCacheStatusForGame(bridge, paths.selectedGame, paths, true)).status;
         if (!isCurrentRun()) {
           return;
         }
@@ -8316,7 +8329,8 @@ export function App({
       const runId = svCacheWarmupRunRef.current + 1;
       svCacheWarmupRunRef.current = runId;
       setIsSvCacheWarming(false);
-      return { runId, scopeKey };
+      const status = isSwordShieldGame(paths.selectedGame) ? currentSvCacheStatus ?? undefined : undefined;
+      return { runId, scopeKey, status };
     },
     [currentSvCacheStatus]
   );
@@ -8339,7 +8353,7 @@ export function App({
         return;
       }
 
-      void startSvCacheWarmup(paths, health, pause.scopeKey);
+      void startSvCacheWarmup(paths, health, pause.scopeKey, pause.status);
     },
     [health, startSvCacheWarmup]
   );
@@ -21276,6 +21290,7 @@ export function App({
               pendingEditCount={unassignedPendingEditCount}
               projectStatus={projectStatus}
               selectedGame={selectedGame}
+              cacheTiming={cacheTiming}
               svCacheStatus={currentSvCacheStatus}
               validation={projectSetupValidation}
             />
@@ -23635,6 +23650,7 @@ function HealthSection({
   projectRelocationAction,
   projectStatus,
   selectedGame,
+  cacheTiming,
   svCacheStatus,
   validation
 }: {
@@ -23660,6 +23676,7 @@ function HealthSection({
   projectRelocationAction: ReactNode;
   projectStatus: 'idle' | 'validating' | 'opening' | 'open';
   selectedGame: ProjectGame;
+  cacheTiming: CacheTiming | null;
   svCacheStatus: TrinityCacheStatus | null;
   validation: ProjectSetupValidation | null;
 }) {
@@ -23866,6 +23883,7 @@ function HealthSection({
 
         {canShowSvCacheProgress ? (
           <SvCacheProgressPanel
+            timing={cacheTiming}
             cacheTitle={cacheTitle}
             hasWarmupError={hasSvCacheWarmupError}
             isRetrying={isSvCacheRefreshing}
@@ -23880,7 +23898,35 @@ function HealthSection({
   );
 }
 
+type CacheTiming = { scopeKey: string; startedAt: number; finishedAt?: number };
+
+// Keep the run in App so changing editors does not restart the clock. Only the
+// elapsed label needs to render on each tick, including with the details closed.
+function useProjectCacheTiming(scopeKey: string | null, running: boolean) {
+  const [timing, setTiming] = useState<CacheTiming | null>(null);
+  useEffect(() => {
+    const now = performance.now();
+    setTiming(previous => {
+      if (!scopeKey) return null;
+      if (running) return { scopeKey, startedAt: now };
+      return previous?.scopeKey === scopeKey ? { ...previous, finishedAt: now } : null;
+    });
+  }, [scopeKey, running]);
+  return timing?.scopeKey === scopeKey ? timing : null;
+}
+
+function CacheElapsedTime({ timing }: { timing: CacheTiming }) {
+  const [now, setNow] = useState(() => performance.now());
+  useEffect(() => {
+    if (timing.finishedAt !== undefined) return;
+    const timer = window.setInterval(() => setNow(performance.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [timing]);
+  return <ElapsedTime elapsed={(timing.finishedAt ?? now) - timing.startedAt} />;
+}
+
 function SvCacheProgressPanel({
+  timing,
   cacheTitle,
   hasWarmupError,
   isRetrying,
@@ -23890,6 +23936,7 @@ function SvCacheProgressPanel({
   sourceState,
   status
 }: {
+  timing: CacheTiming | null;
   cacheTitle: string;
   hasWarmupError: boolean;
   isRetrying: boolean;
@@ -23988,6 +24035,7 @@ function SvCacheProgressPanel({
           <span className="project-setup-cache-state">{statusLabel}</span>
           {measured ? <span>{percent}%</span> : null}
           {sizeLabel ? <span>{sizeLabel}</span> : null}
+          {timing && (showProgress || isError) ? <CacheElapsedTime timing={timing} /> : null}
           <ChevronDown aria-hidden="true" size={16} />
         </summary>
         <div className="project-setup-cache-detail">
@@ -31644,11 +31692,6 @@ function SelectedTextPanel({
   const [textSourceMutationError, setTextSourceMutationError] = useState<string | null>(null);
   const cancelActiveEditSession = useCancelActiveEditSession();
   const textValueTextareaRef = useRef<HTMLTextAreaElement | null>(null);
-  const textValueSelectionRef = useRef({
-    end: 0,
-    start: 0,
-    textKey: null as string | null
-  });
   const valueField = editableFields.find((field) => field.field === 'value');
   const draftValue = entry ? draftsByTextKey[entry.textKey] ?? entry.value : '';
   const displayDraftValue = canonicalTextToEditorText(draftValue);
@@ -31717,13 +31760,11 @@ function SelectedTextPanel({
     });
   }, [entry, isTextDraftDirty]);
 
-  useEffect(() => {
-    const end = displayDraftValue.length;
-    textValueSelectionRef.current = {
-      end,
-      start: end,
-      textKey: entry?.textKey ?? null
-    };
+  // A toolbar click retains the native selection even after the field loses focus.
+  // Before the first edit, controls append to the entry as before.
+  useLayoutEffect(() => {
+    const field = textValueTextareaRef.current;
+    if (field) field.setSelectionRange(field.value.length, field.value.length);
   }, [entry?.textKey]);
 
   const updateTextDraft = useCallback(
@@ -31758,32 +31799,19 @@ function SelectedTextPanel({
       }
 
       const textarea = textValueTextareaRef.current;
-      const storedSelection = textValueSelectionRef.current;
-      const hasStoredSelection =
-        storedSelection.textKey === entry.textKey &&
-        storedSelection.start >= 0 &&
-        storedSelection.end >= storedSelection.start &&
-        storedSelection.end <= displayDraftValue.length;
-      const selectionStart = hasStoredSelection
-        ? storedSelection.start
-        : displayDraftValue.length;
-      const selectionEnd = hasStoredSelection ? storedSelection.end : displayDraftValue.length;
+      if (!textarea) return;
       const insertion = insertCanonicalTextControl(
         displayDraftValue,
         token,
-        selectionStart,
-        selectionEnd
+        textarea.selectionStart,
+        textarea.selectionEnd
       );
       updateTextDraft(insertion.canonicalValue);
-      textValueSelectionRef.current = {
-        end: insertion.cursorPosition,
-        start: insertion.cursorPosition,
-        textKey: entry.textKey
-      };
-
       window.requestAnimationFrame(() => {
-        textarea?.focus();
-        textarea?.setSelectionRange(insertion.cursorPosition, insertion.cursorPosition);
+        if (textarea === textValueTextareaRef.current) {
+          textarea.focus();
+          textarea.setSelectionRange(insertion.cursorPosition, insertion.cursorPosition);
+        }
       });
     },
     [displayDraftValue, entry, isTextInputDisabled, updateTextDraft]
@@ -31801,6 +31829,32 @@ function SelectedTextPanel({
     : draftTargetByTextKeyRef.current[nextTextDraftKey] ?? null;
   const textLengthHelpId = 'selected-text-canonical-length';
   const maximumTextLength = valueField?.maximumLength ?? null;
+  const textInput = {
+    'aria-describedby': maximumTextLength === null ? undefined : textLengthHelpId,
+    'aria-invalid': !draftState.inRange || undefined,
+    'aria-label': valueField?.label ?? 'Text value',
+    disabled: isTextInputDisabled,
+    ref: textValueTextareaRef,
+    value: displayDraftValue,
+    onChange(event) {
+      if (!entry) return;
+      const textarea = event.currentTarget;
+      const normalized = normalizeEditorTextInput(
+        textarea.value,
+        textarea.selectionStart,
+        textarea.selectionEnd
+      );
+      updateTextDraft(normalized.canonicalValue);
+      if (textarea.selectionStart !== normalized.selectionStart ||
+          textarea.selectionEnd !== normalized.selectionEnd) {
+        window.requestAnimationFrame(() => {
+          if (textarea === textValueTextareaRef.current) {
+            textarea.setSelectionRange(normalized.selectionStart, normalized.selectionEnd);
+          }
+        });
+      }
+    }
+  } satisfies ComponentProps<'textarea'>;
 
   return (
     <aside aria-label="Selected text provenance" className="text-inspector">
@@ -31953,8 +32007,11 @@ function SelectedTextPanel({
                       title={t(token.titleKey)}
                       type="button"
                     >
+                      {ordinaryDraftProject && ordinaryDraftProject.game !== 'pla' && (
+                        <token.icon size={15} aria-hidden="true" />
+                      )}
                       <span>{label}</span>
-                      <code>{token.display}</code>
+                      {(!ordinaryDraftProject || ordinaryDraftProject.game === 'pla') && <code>{token.display}</code>}
                     </button>
                   );
                 })}
@@ -31974,41 +32031,18 @@ function SelectedTextPanel({
                   ))}
                 </dl>
               </details>
-              <textarea
-                aria-describedby={maximumTextLength === null ? undefined : textLengthHelpId}
-                aria-invalid={!draftState.inRange || undefined}
-                aria-label={valueField?.label ?? 'Text value'}
-                disabled={isTextInputDisabled}
-                onChange={(event) => {
-                  const normalized = normalizeEditorTextInput(
-                    event.currentTarget.value,
-                    event.currentTarget.selectionStart,
-                    event.currentTarget.selectionEnd
-                  );
-                  textValueSelectionRef.current = {
-                    end: normalized.selectionEnd,
-                    start: normalized.selectionStart,
-                    textKey: entry.textKey
-                  };
-                  updateTextDraft(normalized.canonicalValue);
-                  window.requestAnimationFrame(() => {
-                    textValueTextareaRef.current?.setSelectionRange(
-                      normalized.selectionStart,
-                      normalized.selectionEnd
-                    );
-                  });
-                }}
-                onSelect={(event) => {
-                  textValueSelectionRef.current = {
-                    end: event.currentTarget.selectionEnd,
-                    start: event.currentTarget.selectionStart,
-                    textKey: entry.textKey
-                  };
-                }}
-                ref={textValueTextareaRef}
-                rows={8}
-                value={displayDraftValue}
-              />
+              {ordinaryDraftProject && ordinaryDraftProject.game !== 'pla' ? (
+                <TextBoxPreview
+                  game={ordinaryDraftProject.game}
+                  input={textInput}
+                  key={entry.textKey}
+                  language={entry.language}
+                  originalValue={entry.value}
+                  sourceFile={entry.sourceFile}
+                />
+              ) : (
+                <textarea {...textInput} rows={8} />
+              )}
               {maximumTextLength === null ? null : (
                 <small
                   className={`text-value-length-help ${draftState.inRange ? '' : 'is-invalid'}`}
@@ -36647,84 +36681,84 @@ function isDexLayoutPendingEdit(edit: PendingEdit) {
   );
 }
 
-function formatPendingEditDomain(domain: string) {
-  const labels: Record<string, string> = {
-    'workflow.angeFight': 'Ange Fight',
-    'workflow.main-mission-20': 'Main Mission 20',
-    'workflow.side-mission-70': 'Side Mission 70',
-    'workflow.main-mission-35': 'Main Mission 35',
-    'workflow.side-mission-96': 'Side Mission 96',
-    'workflow.endgame-scenes': 'Endgame Scenes',
-    'workflow.side-mission-103': 'Side Mission 103',
-    'workflow.side-mission-104': 'Side Mission 104',
-    'workflow.side-mission-111': 'Side Mission 111',
-    'workflow.bagHook': 'Bag Hook',
-    'workflow.battleCafeRewards': 'Battle Cafe Rewards',
-    'workflow.catchCap': 'Catch Cap',
-    'workflow.dynamaxAdventures': 'Dynamax Adventures',
-    'workflow.encounters': 'Wild Encounters',
-    'workflow.outbreaks': 'Outbreaks',
-    'workflow.distortions': 'Space Time Distortions',
-    'workflow.weather': 'Weather',
-    'workflow.gameplayRules': 'Gameplay Rules',
-    [svGameplaySettingsDomain]: 'Gameplay Settings',
-    'workflow.exefs': 'ExeFS Patches',
-    'workflow.exefsPatches': 'ExeFS Patches',
-    'workflow.fairyGymBoosts': 'Fairy Gym Boosts',
-    'workflow.fashionCatalog': 'Fashion Catalog',
-    'workflow.habitatCoordinates': 'Habitat Coordinates',
-    'workflow.marnieBoosts': 'Marnie Wyndon Boosts',
-    'workflow.dynamicGymLeaders': 'Dynamic Gym Leaders',
-    'workflow.weatherman': 'Weatherman',
-    'workflow.moveRestoration': 'Restore Missing Moves',
-    'workflow.shakingTrees': 'Shaking Trees',
-    'workflow.restoreMissingPokemon': 'Restore Missing Pokemon',
-    'workflow.heldItemChance': 'Held Item Chance',
-    'workflow.gameOptions': 'Game Options',
-    'workflow.obedience': 'Obedience Level',
-    'workflow.raidDens': 'Raid Dens',
-    'workflow.pokeJobs': 'Disable Poke Jobs',
-    'workflow.yComm': 'Disable Y Comm',
-    'workflow.customGifts': 'Custom Gifts',
-    'workflow.trainerWhiteout': 'Trainer Whiteout',
-    'workflow.bbqRewards': 'BBQ Rewards',
-    'workflow.supportBoard': 'Support Board',
-    'workflow.snacksworth': 'Snacksworth',
-    'workflow.starmobiles': 'Starmobiles',
-    'workflow.starBarrage': 'Star Barrage',
-    'workflow.titan-swapper': 'Titan Swapper',
-    'workflow.fashionUnlock': 'Fashion Unlock',
-    'workflow.giftPokemon': 'Gift Pokemon',
-    'workflow.gymUniformRemoval': 'Gym Uniform Removal',
-    'workflow.behavior': 'Behavior',
-    'workflow.hyperTraining': 'Hyper Training',
-    'workflow.hyperspaceBypass': 'Hyperspace Bypass',
-    'workflow.shinyRate': 'Shiny Rate',
-    'workflow.items': 'Items',
-    'workflow.ivScreen': 'IV Screen',
-    'workflow.modelTextures': '3D Model Editor',
-    'workflow.moves': 'Moves',
-    'workflow.placement': 'Placement',
-    'workflow.pokemon': 'Pokemon',
-    'workflow.raidBattles': 'Raid Battles',
-    'workflow.raidBonusRewards': 'Raid Bonus Rewards',
-    'workflow.raidRewards': 'Raid Rewards',
-    'workflow.teraRaids': 'Tera Raids',
-    'workflow.rentalPokemon': 'Rental Pokemon',
-    'workflow.royalCandy': 'Royal Candy',
-    'workflow.shops': 'Shops',
-    'workflow.tmMachineControls': 'TM Machine Controls',
-    'workflow.trainerPools': 'Trainer Pools',
-    'workflow.startingItems': 'Starting Items',
-    'workflow.npcItemGift': 'NPC Item Gift',
-    'workflow.staticEncounters': 'Static Encounters',
-    'workflow.text': 'Text',
-    'workflow.typeChart': 'Type Chart',
-    'workflow.tradePokemon': 'Trade Pokemon',
-    'workflow.trainers': 'Trainers'
-  };
+const pendingEditDomainLabels: Record<string, string> = {
+  'workflow.angeFight': 'Ange Fight',
+  'workflow.main-mission-20': 'Main Mission 20',
+  'workflow.side-mission-70': 'Side Mission 70',
+  'workflow.main-mission-35': 'Main Mission 35',
+  'workflow.side-mission-96': 'Side Mission 96',
+  'workflow.endgame-scenes': 'Endgame Scenes',
+  'workflow.side-mission-103': 'Side Mission 103',
+  'workflow.side-mission-104': 'Side Mission 104',
+  'workflow.side-mission-111': 'Side Mission 111',
+  'workflow.bagHook': 'Bag Hook',
+  'workflow.battleCafeRewards': 'Battle Cafe Rewards',
+  'workflow.catchCap': 'Catch Cap',
+  'workflow.dynamaxAdventures': 'Dynamax Adventures',
+  'workflow.encounters': 'Wild Encounters',
+  'workflow.outbreaks': 'Outbreaks',
+  'workflow.distortions': 'Space Time Distortions',
+  'workflow.weather': 'Weather',
+  'workflow.gameplayRules': 'Gameplay Rules',
+  [svGameplaySettingsDomain]: 'Gameplay Settings',
+  'workflow.exefs': 'ExeFS Patches',
+  'workflow.exefsPatches': 'ExeFS Patches',
+  'workflow.fairyGymBoosts': 'Fairy Gym Boosts',
+  'workflow.fashionCatalog': 'Fashion Catalog',
+  'workflow.habitatCoordinates': 'Habitat Coordinates',
+  'workflow.marnieBoosts': 'Marnie Wyndon Boosts',
+  'workflow.dynamicGymLeaders': 'Dynamic Gym Leaders',
+  'workflow.weatherman': 'Weatherman',
+  'workflow.moveRestoration': 'Restore Missing Moves',
+  'workflow.shakingTrees': 'Shaking Trees',
+  'workflow.restoreMissingPokemon': 'Restore Missing Pokemon',
+  'workflow.heldItemChance': 'Held Item Chance',
+  'workflow.gameOptions': 'Game Options',
+  'workflow.obedience': 'Obedience Level',
+  'workflow.raidDens': 'Raid Dens',
+  'workflow.pokeJobs': 'Disable Poke Jobs',
+  'workflow.yComm': 'Disable Y Comm',
+  'workflow.customGifts': 'Custom Gifts',
+  'workflow.trainerWhiteout': 'Trainer Whiteout',
+  'workflow.bbqRewards': 'BBQ Rewards',
+  'workflow.supportBoard': 'Support Board',
+  'workflow.snacksworth': 'Snacksworth',
+  'workflow.starmobiles': 'Starmobiles',
+  'workflow.starBarrage': 'Star Barrage',
+  'workflow.titan-swapper': 'Titan Swapper',
+  'workflow.fashionUnlock': 'Fashion Unlock',
+  'workflow.giftPokemon': 'Gift Pokemon',
+  'workflow.gymUniformRemoval': 'Gym Uniform Removal',
+  'workflow.behavior': 'Behavior',
+  'workflow.hyperTraining': 'Hyper Training',
+  'workflow.hyperspaceBypass': 'Hyperspace Bypass',
+  'workflow.shinyRate': 'Shiny Rate',
+  'workflow.items': 'Items',
+  'workflow.ivScreen': 'IV Screen',
+  'workflow.modelTextures': '3D Model Editor',
+  'workflow.moves': 'Moves',
+  'workflow.placement': 'Placement',
+  'workflow.pokemon': 'Pokemon',
+  'workflow.raidBattles': 'Raid Battles',
+  'workflow.raidBonusRewards': 'Raid Bonus Rewards',
+  'workflow.raidRewards': 'Raid Rewards',
+  'workflow.teraRaids': 'Tera Raids',
+  'workflow.rentalPokemon': 'Rental Pokemon',
+  'workflow.royalCandy': 'Royal Candy',
+  'workflow.shops': 'Shops',
+  'workflow.tmMachineControls': 'TM Machine Controls',
+  'workflow.trainerPools': 'Trainer Pools',
+  'workflow.startingItems': 'Starting Items',
+  'workflow.npcItemGift': 'NPC Item Gift',
+  'workflow.staticEncounters': 'Static Encounters',
+  'workflow.text': 'Text',
+  'workflow.typeChart': 'Type Chart',
+  'workflow.tradePokemon': 'Trade Pokemon',
+  'workflow.trainers': 'Trainers'
+};
 
-  return labels[domain] ?? domain;
+function formatPendingEditDomain(domain: string) {
+  return pendingEditDomainLabels[domain] ?? domain;
 }
 
 function getPendingEditEditorLabel(edit: PendingEdit) {
@@ -59442,28 +59476,6 @@ function ChangesSection({
     (edit) => edit.association === null
   );
   const isPendingValidationBusy = isSessionValidating || isChangePlanCreating;
-  const pendingEditGroups: Array<{
-    editorLabel: string;
-    edits: Array<{ details: PendingEditDisplayDetails; edit: PendingEdit; index: number }>;
-    key: string;
-    section: WorkbenchSection | null;
-  }> = [];
-  pendingEdits.forEach((edit, index) => {
-    const details = getPendingEditDisplayDetails(edit, pendingEditContext, translateLiteral);
-    const section = getPendingEditSection(edit);
-    const groupKey = `${edit.domain}:${section ?? 'none'}:${details.editorLabel}`;
-    let group = pendingEditGroups.find((candidate) => candidate.key === groupKey);
-    if (!group) {
-      group = {
-        editorLabel: details.editorLabel,
-        edits: [],
-        key: groupKey,
-        section
-      };
-      pendingEditGroups.push(group);
-    }
-    group.edits.push({ details, edit, index });
-  });
   const hasWriteErrors =
     applyResult?.diagnostics.some((diagnostic) => diagnostic.severity === 'error') ?? false;
   const progressSteps = [
@@ -59505,24 +59517,23 @@ function ChangesSection({
     <>
       {changeSetWorkspace}
       <OutputSafetyPanel controller={outputSafety} />
-      <section aria-labelledby="changes-heading" className="panel wide-panel">
-        <div className="panel-heading">
+      <section aria-labelledby="changes-heading" className="panel wide-panel changes-panel">
+        <div className="panel-heading changes-heading">
           <ClipboardCheck aria-hidden="true" size={18} />
           <h2 id="changes-heading">{translateLiteral('Changes')}</h2>
+          <ol aria-label={translateLiteral('Changes')} className="changes-progress">
+            {progressSteps.map((step, index) => (
+              <li
+                aria-current={index === activeProgressIndex ? 'step' : undefined}
+                className={step.complete ? 'is-complete' : index === activeProgressIndex ? 'is-active' : ''}
+                key={step.label}
+              >
+                <span aria-hidden="true">{index + 1}</span>
+                <strong>{translateLiteral(step.label)}</strong>
+              </li>
+            ))}
+          </ol>
         </div>
-
-        <ol aria-label={translateLiteral('Changes')} className="changes-progress">
-          {progressSteps.map((step, index) => (
-            <li
-              aria-current={index === activeProgressIndex ? 'step' : undefined}
-              className={step.complete ? 'is-complete' : index === activeProgressIndex ? 'is-active' : ''}
-              key={step.label}
-            >
-              <span aria-hidden="true">{index + 1}</span>
-              <strong>{translateLiteral(step.label)}</strong>
-            </li>
-          ))}
-        </ol>
 
         <div className="changes-summary">
           <Metric label="Pending changes" value={pendingEdits.length.toString()} />
@@ -59549,7 +59560,7 @@ function ChangesSection({
             disabled={
               pendingEdits.length === 0 ||
               isEditSessionMutating ||
-              isSessionValidating ||
+              isPendingValidationBusy ||
               isChangePlanApplying
             }
             onClick={onValidateEditSession}
@@ -59687,140 +59698,38 @@ function ChangesSection({
         ) : null}
 
         {pendingEdits.length > 0 ? (
-          <div
-            aria-label={t('changes.pending.regionAria', { count: pendingEdits.length })}
-            className="pending-edit-groups"
-            role="region"
-          >
-            {pendingEditGroups.map((group, groupIndex) => {
-              const headingId = `pending-edit-group-${groupIndex}`;
-              return (
-                <section
-                  aria-labelledby={headingId}
-                  className="pending-edit-group"
-                  key={group.key}
-                >
-                  <div className="pending-edit-group-heading">
-                    <div>
-                      <h3 id={headingId}>{translateLiteral(group.editorLabel)}</h3>
-                      <span>{group.edits.length}</span>
-                    </div>
-                    {group.section ? (
-                      <button
-                        aria-label={`${translateLiteral('Open')} ${translateLiteral(group.editorLabel)}`}
-                        className="secondary-button compact-button"
-                        disabled={
-                          isEditSessionMutating ||
-                          isSessionValidating ||
-                          isChangePlanCreating ||
-                          isChangePlanApplying
-                        }
-                        onClick={() => onOpenEditor(group.section!)}
-                        type="button"
-                      >
-                        <ExternalLink aria-hidden="true" size={15} />
-                        <span>{translateLiteral('Open')}</span>
-                      </button>
-                    ) : null}
-                  </div>
-                  <ul className="pending-edit-list">
-                    {group.edits.map(({ details, edit, index }) => (
-                      <li key={`${edit.domain}-${edit.recordId ?? index}-${edit.field ?? 'field'}`}>
-                        <button
-                          aria-label={t('changes.pending.removeAria', {
-                            index: index + 1,
-                            summary: localizePendingEditSummary(edit, details, t, translateLiteral)
-                          })}
-                          className="danger-button icon-button pending-edit-remove-button"
-                          data-localization-ignore={isPendingPokemonTypeEdit(edit) ? 'true' : undefined}
-                          disabled={
-                            isEditSessionMutating ||
-                            isSessionValidating ||
-                            isChangePlanCreating ||
-                            isChangePlanApplying
-                          }
-                          onClick={() => onRemovePendingEdit(index)}
-                          title={translateLiteral('Remove this pending change')}
-                          type="button"
-                        >
-                          <Trash2 aria-hidden="true" size={16} />
-                        </button>
-                        <div className="pending-edit-content">
-                          <div className="pending-edit-title-row">
-                            <strong data-localization-ignore={isPendingPokemonTypeEdit(edit) ? 'true' : undefined}>
-                              {localizePendingEditSummary(edit, details, t, translateLiteral)}
-                            </strong>
-                          </div>
-                          <dl className="pending-edit-meta pending-edit-summary-meta">
-                            <div>
-                              <dt>{translateLiteral('Record')}</dt>
-                              <dd>
-                                {localizePendingEditRecordLabel(
-                                  edit,
-                                  pendingEditContext,
-                                  details,
-                                  t
-                                )}
-                              </dd>
-                            </div>
-                            <div>
-                              <dt>{translateLiteral('Field')}</dt>
-                              <dd>
-                                {localizePendingEditFieldLabel(
-                                  edit,
-                                  pendingEditContext,
-                                  details,
-                                  t,
-                                  translateLiteral
-                                )}
-                              </dd>
-                            </div>
-                            <div>
-                              <dt>{translateLiteral('New value')}</dt>
-                              <dd data-localization-ignore={isPendingPokemonTypeEdit(edit) ? 'true' : undefined}>
-                                {localizePendingEditNewValue(edit, details, t, translateLiteral)}
-                              </dd>
-                            </div>
-                          </dl>
-                          <ShopPendingRemovals edit={edit} workflow={pendingEditContext.shopsWorkflow}
-                            disabled={isEditSessionMutating || isSessionValidating || isChangePlanCreating || isChangePlanApplying}
-                            onRemove={(sourceIndex) => onRemovePendingEdit(index, sourceIndex)} />
-                          <details className="pending-edit-technical-details">
-                            <summary>{translateLiteral('Technical details')}</summary>
-                            <dl className="pending-edit-meta">
-                              <div>
-                                <dt>{translateLiteral('Record key')}</dt>
-                                <dd>{details.recordKey}</dd>
-                              </div>
-                              <div>
-                                <dt>{translateLiteral('Field key')}</dt>
-                                <dd>{details.fieldKey}</dd>
-                              </div>
-                              <div>
-                                <dt>{translateLiteral('Source')}</dt>
-                                <dd>{details.sourceLabel}</dd>
-                              </div>
-                            </dl>
-                          </details>
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              );
-            })}
-          </div>
+          <PendingChanges
+            key={editSession?.sessionId}
+            edits={pendingEdits}
+            editorLabel={getPendingEditEditorLabel}
+            sectionFor={getPendingEditSection}
+            describe={edit => {
+              const details = getPendingEditDisplayDetails(edit, pendingEditContext, translateLiteral);
+              return {
+                summary: localizePendingEditSummary(edit, details, t, translateLiteral),
+                record: localizePendingEditRecordLabel(edit, pendingEditContext, details, t),
+                field: localizePendingEditFieldLabel(edit, pendingEditContext, details, t, translateLiteral),
+                value: localizePendingEditNewValue(edit, details, t, translateLiteral),
+                recordKey: details.recordKey,
+                fieldKey: details.fieldKey,
+                source: details.sourceLabel,
+                localizedType: isPendingPokemonTypeEdit(edit)
+              };
+            }}
+            shops={pendingEditContext.shopsWorkflow}
+            disabled={isEditSessionMutating || isPendingValidationBusy || isChangePlanApplying}
+            onOpen={onOpenEditor}
+            onRemove={onRemovePendingEdit}
+          />
         ) : (
           <p className="empty-copy">{translateLiteral('No pending changes.')}</p>
         )}
       </section>
 
       {changePlan ? (
-        <ChangePlanSection
-          changePlan={changePlan}
-        />
+        <ChangePlanSection key={changePlan.sessionId} changePlan={changePlan} compact />
       ) : null}
-      {applyResult ? <ApplyResultSection applyResult={applyResult} /> : null}
+      {applyResult ? <ApplyResultSection key={applyResult.applyId} applyResult={applyResult} compact /> : null}
       <DiagnosticsSection diagnostics={combinedDiagnostics} />
     </>
   );
@@ -70326,10 +70235,11 @@ function hasValidProjectCacheSource(game: ProjectGame, health: ProjectHealth) {
 function getProjectCacheStatusForGame(
   bridge: ProjectBridge,
   game: ProjectGame,
-  paths: ReturnType<typeof toProjectPaths> | null
+  paths: ReturnType<typeof toProjectPaths> | null,
+  beginWarmup = false
 ) {
   if (game === 'pla') return bridge.getPlaCacheStatus({ paths });
-  if (isSwordShieldGame(game)) return bridge.getSwShCacheStatus({ paths });
+  if (isSwordShieldGame(game)) return bridge.getSwShCacheStatus(beginWarmup ? { paths, beginWarmup } : { paths });
   if (isPokemonLegendsZAGame(game)) return bridge.getZaCacheStatus({ paths });
   return bridge.getSvCacheStatus({ paths });
 }
