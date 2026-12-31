@@ -5170,8 +5170,10 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
         var session = request.Payload.Session is null
             ? null
             : EditSessionBridgeMapper.ToCore(request.Payload.Session);
+        if (request.Payload.Categories is not null && !IsPokemonLegendsZA(paths))
+            throw new InvalidDataException("Fashion Unlock categories require a Z-A project.");
         var response = IsPokemonLegendsZA(paths)
-            ? ZaBridgeMapper.ToFashionUnlockInstallDto(zaWorkflowService.StageFashionUnlockInstall(paths, session))
+            ? ZaBridgeMapper.ToFashionUnlockInstallDto(zaWorkflowService.StageFashionUnlockInstall(paths, session, request.Payload.Categories))
             : IsScarletViolet(paths)
             ? SvBridgeMapper.ToFashionUnlockInstallDto(svWorkflowService.StageFashionUnlockInstall(paths, session))
             : SwShBridgeMapper.ToDto(fashionUnlockEditSessionService.StageInstall(paths, session));
@@ -5970,7 +5972,8 @@ public sealed partial class ProjectBridgeDispatcher : IDisposable
 
     private static GameOptionsWorkflowDto ToDto(SwShGameOptionsWorkflow workflow) => new(
         workflow.CanEdit, workflow.DetectedGame is null ? null : ProjectBridgeMapper.ToDto(workflow.DetectedGame.Value),
-        workflow.Selections, workflow.SourceLayer, workflow.Diagnostics.Select(ProjectBridgeMapper.ToDto).ToArray(), workflow.InstalledFeatures);
+        workflow.Selections, workflow.SourceLayer, workflow.Diagnostics.Select(ProjectBridgeMapper.ToDto).ToArray(), workflow.InstalledFeatures,
+        workflow.SupportsBattleItemsGameSave);
 
     private string DispatchLoadObedience(string requestJson)
     {
