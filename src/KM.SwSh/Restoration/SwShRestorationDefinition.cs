@@ -417,10 +417,10 @@ public static class SwShRestorationDefinitions
         Species("iron-jugulis", 993),
         Species("iron-moth", 994),
         Species("iron-thorns", 995),
-        Species("frigibax", 996) with { Donor = SwShRestorationDonor.LegendsZA },
-        Species("arctibax", 997) with { Donor = SwShRestorationDonor.LegendsZA, AssetRevision = 4 },
-        Species("baxcalibur", 998) with { Donor = SwShRestorationDonor.LegendsZA, AssetRevision = 3 },
-        Species("gholdengo", 1000) with { Donor = SwShRestorationDonor.LegendsZA },
+        Species("frigibax", 996) with { Donor = SwShRestorationDonor.LegendsZA, AssetRevision = 2 },
+        Species("arctibax", 997) with { Donor = SwShRestorationDonor.LegendsZA, AssetRevision = 5 },
+        Species("baxcalibur", 998) with { Donor = SwShRestorationDonor.LegendsZA, AssetRevision = 4 },
+        Species("gholdengo", 1000) with { Donor = SwShRestorationDonor.LegendsZA, AssetRevision = 3 },
         Species("wo-chien", 1001) with { AssetRevision = 5 },
         Species("chien-pao", 1002) with { AssetRevision = 3 },
         Species("ting-lu", 1003),
@@ -436,7 +436,7 @@ public static class SwShRestorationDefinitions
         Species("raging-bolt", 1021),
         Species("iron-boulder", 1022),
         Species("iron-crown", 1023),
-        Species("baxcalibur-mega", 998, 1) with { Donor = SwShRestorationDonor.LegendsZA, AssetRevision = 5 },
+        Species("baxcalibur-mega", 998, 1) with { Donor = SwShRestorationDonor.LegendsZA, AssetRevision = 6 },
     }).ToArray());
     private static SwShRestorationDefinition Species(string id, int species, int form = 0) => Piplup with
         { Id = id, Identities = Array.AsReadOnly(new[] { new SwShPokemonIdentity(species, form) }), AssetRevision = id switch
@@ -500,20 +500,27 @@ public sealed record SwShRestorationCatalogEntry(int SpeciesId, string Name, str
 }
 public sealed record SwShRestorationCatalog(string Revision, IReadOnlyList<SwShRestorationCatalogEntry> Entries, string? UnavailableReason)
 {
-    public static SwShRestorationCatalog Discover(ProjectPaths paths)
+    public static SwShRestorationCatalog Discover(ProjectPaths paths) => Discover(paths, false, null);
+
+    public static SwShRestorationCatalog Discover(ProjectPaths paths, bool browseOnly, SwShRestorationStateSnapshot? snapshot)
     {
         var relative = SwShGameTextLanguage.CommonMessagePath(SwShGameTextLanguage.Resolve(paths), "monsname.dat");
         var file = Path.Combine(paths.OutputRootPath ?? "", relative);
         if (!File.Exists(file)) file = Path.Combine(paths.BaseRomFsPath ?? "", relative[6..]);
         var names = File.Exists(file) && new FileInfo(file).Length < 4 * 1024 * 1024
             ? SwShGameTextFile.Parse(File.ReadAllBytes(file), 2048).Lines.Select(l => l.Text).ToArray() : [];
-        return Discover(paths, names);
+        return Discover(paths, names, browseOnly, snapshot);
     }
+
     public static SwShRestorationCatalog Discover(ProjectPaths paths, IReadOnlyList<string> names)
+        => Discover(paths, names, false, null);
+
+    internal static SwShRestorationCatalog Discover(ProjectPaths paths, IReadOnlyList<string> names, bool browseOnly,
+        SwShRestorationStateSnapshot? snapshot)
     {
-        var catalog = SwShEffectivePokemonCatalog.Load(paths);
+        var catalog = SwShEffectivePokemonCatalog.LoadForRestoration(paths, browseOnly, snapshot);
         if (!catalog.Available) return new(catalog.Revision, [], catalog.UnavailableReason);
-        var state = SwShRestorationStateStore.Read(paths);
+        var state = snapshot ?? SwShRestorationStateStore.Read(paths);
         var baseRows = catalog.Entries.Where(e => e.Identity.Form == 0).ToDictionary(e => e.Identity.Species);
         var definitions = SwShRestorationDefinitions.All
             .SelectMany(d => d.Identities.Where(i => i.Form == 0).Select(i => (i.Species, Definition: d)))
