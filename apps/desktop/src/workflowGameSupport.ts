@@ -49,6 +49,7 @@ import { type TitanSwapperWorkflow } from './bridge/titanSwapperContracts';
 import { type SummaryStatsWorkflow } from './bridge/summaryStatsContracts';
 import { type MarnieBoostsWorkflow } from './bridge/marnieBoostsContracts';
 import { type DynamicGymLeadersWorkflow } from './bridge/dynamicGymLeadersContracts';
+import { type PokemonFollowersWorkflow } from './bridge/pokemonFollowersContracts';
 import { type WeathermanWorkflow } from './bridge/weathermanContracts';
 import { type MoveRestorationWorkflow } from './bridge/moveRestorationContracts';
 import type { RestorationWorkflow } from './bridge/restorationContracts';
@@ -159,6 +160,7 @@ export const workflowNavigationGroups: WorkflowNavigationGroup[] = [
       'mysteryGift',
       'royalGift',
       'ivScreen',
+      'summaryStats',
       'hyperTraining',
       'shinyRate',
       'typeChart',
@@ -168,6 +170,7 @@ export const workflowNavigationGroups: WorkflowNavigationGroup[] = [
       'fairyGymBoosts',
       'marnieBoosts',
       'dynamicGymLeaders',
+      'pokemonFollowers',
       'weatherman',
       'moveRestoration',
       'shakingTrees',
@@ -187,7 +190,7 @@ export const workflowNavigationGroups: WorkflowNavigationGroup[] = [
     id: 'betaEditors',
     label: 'Beta Editors',
     labelKey: 'workbench.navigation.betaEditors',
-    sectionIds: ['cameraControl', 'trainerWhiteout', 'trainerDynamax', 'titanSwapper', 'summaryStats']
+    sectionIds: ['cameraControl', 'trainerWhiteout', 'trainerDynamax', 'titanSwapper']
   }
 ];
 
@@ -241,6 +244,7 @@ export const sharedStagedEditorSectionIds = new Set<WorkbenchSection>([
   'summaryStats',
   'marnieBoosts',
   'dynamicGymLeaders',
+  'pokemonFollowers',
   'weatherman',
   'moveRestoration',
   'shakingTrees',
@@ -295,6 +299,7 @@ export const sharedStagedEditorDomains = new Set([
   'workflow.summaryStats',
   'workflow.marnieBoosts',
   'workflow.dynamicGymLeaders',
+  'workflow.pokemonFollowers',
   'workflow.weatherman',
   'workflow.moveRestoration',
   'workflow.shakingTrees',
@@ -405,6 +410,7 @@ export type LoadedWorkflowStateBySection = {
   summaryStatsWorkflow: SummaryStatsWorkflow | null;
   marnieBoostsWorkflow: MarnieBoostsWorkflow | null;
   dynamicGymLeadersWorkflow: DynamicGymLeadersWorkflow | null;
+  pokemonFollowersWorkflow: PokemonFollowersWorkflow | null;
   weathermanWorkflow: WeathermanWorkflow | null;
   moveRestorationWorkflow: MoveRestorationWorkflow | null;
   shakingTreesWorkflow: ShakingTreesWorkflow | null;
@@ -592,6 +598,8 @@ export function getLoadedWorkflowStateForSection(
       return state.marnieBoostsWorkflow !== null;
     case 'dynamicGymLeaders':
       return state.dynamicGymLeadersWorkflow !== null;
+    case 'pokemonFollowers':
+      return state.pokemonFollowersWorkflow !== null;
     case 'weatherman':
       return state.weathermanWorkflow !== null;
     case 'moveRestoration':

@@ -264,6 +264,7 @@ import {
   getScriptedBossMoveCompatibility,
   getScriptedBossMoveSearchValues,
   bossChoice,
+  maximumBossChoice,
   bossOptions,
   ScriptedBossEncounterActions,
   ScriptedBossMoveControllerAvailability,
@@ -499,6 +500,7 @@ import {
 } from './features/fashion-catalog/FashionCatalogSection';
 import { MarnieBoostsSection } from './features/marnie-boosts/MarnieBoostsSection';
 import { DynamicGymLeadersSection } from './features/dynamic-gym-leaders/DynamicGymLeadersSection';
+import { PokemonFollowersSection } from './features/pokemon-followers/PokemonFollowersSection';
 import { WeathermanSection } from './features/weatherman/WeathermanSection';
 import { MoveRestorationSection } from './features/moveRestoration/MoveRestorationSection';
 import { WildHeldItems, WildHeldItemsActions, effectiveHeldItems, type WildHeldItemUpdate } from './features/held-item-chance/WildHeldItems';
@@ -526,6 +528,7 @@ import { encodeGameOptionsSelections, getGameOptionsPendingSelections, type Game
 import { encodeObedienceSelections, getObediencePendingSelections, type ObedienceWorkflow } from './bridge/obedienceContracts';
 import { encodeMarnieBoostSelections, getMarnieBoostPendingSelections, type MarnieBoostsWorkflow } from './bridge/marnieBoostsContracts';
 import { getDynamicGymLeadersPending, type DynamicGymLeadersWorkflow } from './bridge/dynamicGymLeadersContracts';
+import { getPokemonFollowersPending, type PokemonFollowersWorkflow } from './bridge/pokemonFollowersContracts';
 import { getWeathermanPending, parseWeathermanSetting, type WeathermanSetting, type WeathermanWorkflow } from './bridge/weathermanContracts';
 import { getMoveRestorationPending, type MoveRestorationSetting, type MoveRestorationWorkflow } from './bridge/moveRestorationContracts';
 import { type RaidDensWorkflow } from './bridge/raidDensContracts';
@@ -580,7 +583,7 @@ import {
   type FieldHelpGame
 } from './fieldHelpCatalog';
 import { scopedEditorPanelSectionIds, useScopedEditorPanelOutput } from './components/scopedEditorPanelOutput';
-import { completeSuccessfulApplyResult } from './applyResultDiagnostics';
+import { completeSuccessfulApplyResult, hasAppliedOutputChanges } from './applyResultDiagnostics';
 import { PokemonYieldConfirmationModal } from './components/PokemonYieldConfirmationModal';
 import { PokemonMaterialDropCountModal } from './components/PokemonMaterialDropCountModal';
 import { useModalDialog } from './components/useModalDialog';
@@ -1974,6 +1977,7 @@ const zaEncounterShowMapIconFieldName = 'showMapIcon';
 const zaEncounterAppearanceMinCountFieldName = 'appearanceMinCount';
 const zaEncounterAppearanceMaxCountFieldName = 'appearanceMaxCount';
 const zaEncounterAlphaChanceFieldName = 'alphaChancePercent';
+const zaCityAlphaRepairFieldName = 'repairCityAlpha';
 const zaEncounterAlphaLevelBonusFieldName = 'alphaLevelBonus';
 const zaEncounterPlayerPartnerLevelFieldName = 'playerPartnerLevel';
 const zaEncounterTraitFieldNames = new Set<string>([
@@ -3242,7 +3246,7 @@ export function App({
       ),
     [gameScopedWorkflows]
   );
-  const activeSectionLabel = t(getWorkbenchSectionLabelKey(activeSection));
+  const activeSectionLabel = t(getWorkbenchSectionLabelKey(activeSection, selectedGame));
   const activeWikiUrl = getSectionWikiUrl(activeSection, selectedGame);
   const [isProjectScopeTransitioning, setIsProjectScopeTransitioning] = useState(false);
   const [projectSetupValidation, setProjectSetupValidation] = useState<ProjectSetupValidation | null>(null);
@@ -3287,6 +3291,7 @@ export function App({
   const summaryStatsWorkflow = useWorkbenchStore(state => state.summaryStatsWorkflow);
   const marnieBoostsWorkflow = useWorkbenchStore(state => state.marnieBoostsWorkflow);
   const dynamicGymLeadersWorkflow = useWorkbenchStore(state => state.dynamicGymLeadersWorkflow);
+  const pokemonFollowersWorkflow = useWorkbenchStore(state => state.pokemonFollowersWorkflow);
   const weathermanWorkflow = useWorkbenchStore(state => state.weathermanWorkflow);
   const moveRestorationWorkflow = useWorkbenchStore(state => state.moveRestorationWorkflow);
   const restoreMissingPokemonWorkflow = useWorkbenchStore(state => state.restoreMissingPokemonWorkflow);
@@ -3324,6 +3329,7 @@ export function App({
   const setSummaryStatsWorkflow = useWorkbenchStore(state => state.setSummaryStatsWorkflow);
   const setMarnieBoostsWorkflow = useWorkbenchStore(state => state.setMarnieBoostsWorkflow);
   const setDynamicGymLeadersWorkflow = useWorkbenchStore(state => state.setDynamicGymLeadersWorkflow);
+  const setPokemonFollowersWorkflow = useWorkbenchStore(state => state.setPokemonFollowersWorkflow);
   const setWeathermanWorkflow = useWorkbenchStore(state => state.setWeathermanWorkflow);
   const setMoveRestorationWorkflow = useWorkbenchStore(state => state.setMoveRestorationWorkflow);
   const setShakingTreesWorkflow = useWorkbenchStore(state => state.setShakingTreesWorkflow);
@@ -3355,6 +3361,7 @@ export function App({
   const [isSummaryStatsLoading, setIsSummaryStatsLoading] = useState(false);
   const [isMarnieBoostsLoading, setIsMarnieBoostsLoading] = useState(false);
   const [isDynamicGymLeadersLoading, setIsDynamicGymLeadersLoading] = useState(false);
+  const [isPokemonFollowersLoading, setIsPokemonFollowersLoading] = useState(false);
   const [isWeathermanLoading, setIsWeathermanLoading] = useState(false);
   const [isMoveRestorationLoading, setIsMoveRestorationLoading] = useState(false);
   const [isShakingTreesLoading, setIsShakingTreesLoading] = useState(false);
@@ -3386,6 +3393,7 @@ export function App({
   const [isSummaryStatsStaging, setIsSummaryStatsStaging] = useState(false);
   const [isMarnieBoostsStaging, setIsMarnieBoostsStaging] = useState(false);
   const [isDynamicGymLeadersStaging, setIsDynamicGymLeadersStaging] = useState(false);
+  const [isPokemonFollowersStaging, setIsPokemonFollowersStaging] = useState(false);
   const [isWeathermanStaging, setIsWeathermanStaging] = useState(false);
   const [isMoveRestorationStaging, setIsMoveRestorationStaging] = useState(false);
   const [isShakingTreesStaging, setIsShakingTreesStaging] = useState(false);
@@ -3408,6 +3416,7 @@ export function App({
   const summaryStatsGenerationRef = useRef(0);
   const marnieBoostsGenerationRef = useRef(0);
   const dynamicGymLeadersGenerationRef = useRef(0);
+  const pokemonFollowersGenerationRef = useRef(0);
   const weathermanGenerationRef = useRef(0);
   const moveRestorationGenerationRef = useRef(0);
   const shakingTreesGenerationRef = useRef(0);
@@ -4275,6 +4284,7 @@ export function App({
           summaryStatsWorkflow,
           marnieBoostsWorkflow,
           dynamicGymLeadersWorkflow,
+          pokemonFollowersWorkflow,
           weathermanWorkflow,
           moveRestorationWorkflow,
           restoreMissingPokemonWorkflow,
@@ -4350,6 +4360,7 @@ export function App({
       summaryStatsWorkflow,
       marnieBoostsWorkflow,
       dynamicGymLeadersWorkflow,
+      pokemonFollowersWorkflow,
       weathermanWorkflow,
       moveRestorationWorkflow,
       restoreMissingPokemonWorkflow,
@@ -4492,6 +4503,7 @@ export function App({
     summaryStatsWorkflow,
     marnieBoostsWorkflow,
     dynamicGymLeadersWorkflow,
+    pokemonFollowersWorkflow,
     weathermanWorkflow,
     moveRestorationWorkflow,
     restoreMissingPokemonWorkflow,
@@ -4628,6 +4640,8 @@ export function App({
     (dirty: boolean) => registerEditorDraftDirty('marnieBoosts', dirty), [registerEditorDraftDirty]);
   const handleDynamicGymLeadersDirtyChange = useCallback(
     (dirty: boolean) => registerEditorDraftDirty('dynamicGymLeaders', dirty), [registerEditorDraftDirty]);
+  const handlePokemonFollowersDirtyChange = useCallback(
+    (dirty: boolean) => registerEditorDraftDirty('pokemonFollowers', dirty), [registerEditorDraftDirty]);
   const handleWeathermanDirtyChange = useCallback(
     (dirty: boolean) => registerEditorDraftDirty('weatherman', dirty), [registerEditorDraftDirty]);
   const handleMoveRestorationDirtyChange = useCallback(
@@ -4693,34 +4707,6 @@ export function App({
   const handleHabitatCoordinatesDirtyChange = useCallback(
     (isDirty: boolean) => registerEditorDraftDirty('habitatCoordinates', isDirty),
     [registerEditorDraftDirty]
-  );
-  const handleGameplaySettingsApplied = useCallback(
-    async (scope: OutputSafetyScope) => {
-      if (!gameplaySettingsScopeIsCurrent(scope)) return;
-      invalidateEditSessionReview();
-      clearVisibleChangePlanRefs();
-      setChangePlan(null);
-      setApplyResult(null);
-      setEditValidationDiagnostics([]);
-      setValidatedEditSessionSignature(null);
-      setChangePlanSessionSignature(null);
-      clearScopedEditorPanelState();
-      clearDynamaxAdventurePanelState();
-      setBridgeDiagnostics([]);
-      await notifyOutputMutation();
-    },
-    [
-      clearDynamaxAdventurePanelState,
-      clearScopedEditorPanelState,
-      clearVisibleChangePlanRefs,
-      gameplaySettingsScopeIsCurrent,
-      invalidateEditSessionReview,
-      notifyOutputMutation,
-      setApplyResult,
-      setBridgeDiagnostics,
-      setChangePlan,
-      setEditValidationDiagnostics
-    ]
   );
   const handleGameplaySettingsError = useCallback(
     async (
@@ -4849,6 +4835,38 @@ export function App({
       });
     },
     [clearDynamaxAdventurePanelState, clearScopedEditorPanelState, evictLoadedWorkflowSections]
+  );
+
+  const handleGameplaySettingsApplied = useCallback(
+    async (scope: OutputSafetyScope) => {
+      if (!gameplaySettingsScopeIsCurrent(scope)) return;
+      invalidateEditSessionReview();
+      clearVisibleChangePlanRefs();
+      setChangePlan(null);
+      setApplyResult(null);
+      setEditValidationDiagnostics([]);
+      setValidatedEditSessionSignature(null);
+      setChangePlanSessionSignature(null);
+      clearScopedEditorPanelState();
+      clearDynamaxAdventurePanelState();
+      setBridgeDiagnostics([]);
+      if (isSwordShieldProject) evictWorkflowPayloads(['gameOptions']);
+      await notifyOutputMutation();
+    },
+    [
+      clearDynamaxAdventurePanelState,
+      clearScopedEditorPanelState,
+      clearVisibleChangePlanRefs,
+      evictWorkflowPayloads,
+      gameplaySettingsScopeIsCurrent,
+      isSwordShieldProject,
+      invalidateEditSessionReview,
+      notifyOutputMutation,
+      setApplyResult,
+      setBridgeDiagnostics,
+      setChangePlan,
+      setEditValidationDiagnostics
+    ]
   );
 
   const evictUnprotectedWorkflowPayloads = useUnprotectedWorkflowEviction({
@@ -6658,7 +6676,7 @@ export function App({
           : null;
         return location
           ? [{
-              description: t(getWorkbenchSectionLabelKey(location.section)),
+              description: t(getWorkbenchSectionLabelKey(location.section, location.game)),
               id: bookmark.bookmarkId,
               label: bookmark.label || resolvedLabel!.label,
               labelIsRawData: Boolean(bookmark.label) || resolvedLabel!.labelIsRawData,
@@ -6684,7 +6702,7 @@ export function App({
           : null;
         return location
           ? [{
-              description: t(getWorkbenchSectionLabelKey(location.section)),
+              description: t(getWorkbenchSectionLabelKey(location.section, location.game)),
               id: bookmark.bookmarkId,
               label: bookmark.label || resolvedLabel!.label,
               labelIsRawData: Boolean(bookmark.label) || resolvedLabel!.labelIsRawData,
@@ -6731,7 +6749,7 @@ export function App({
     () => (projectWorkspaceDocument?.savedViews ?? []).flatMap((view) => {
       const target = fromScopedWorkspaceLocation(view.location, activeProjectId);
       return target ? [{
-        description: t(getWorkbenchSectionLabelKey(target.section)),
+        description: t(getWorkbenchSectionLabelKey(target.section, target.game)),
         id: view.viewId,
         name: view.name,
         target
@@ -7207,7 +7225,7 @@ export function App({
               adapterId: capturedCurrentWorkspaceView.adapterId,
               adapterSchemaVersion: capturedCurrentWorkspaceView.adapterSchemaVersion,
               location: currentWorkspaceViewLocation,
-              name: t(getWorkbenchSectionLabelKey(activeSection)),
+              name: t(getWorkbenchSectionLabelKey(activeSection, selectedGame)),
               payload: capturedCurrentWorkspaceView.payload,
               updatedAtUtc: new Date().toISOString(),
               viewId: await createDeterministicSavedViewId(
@@ -7606,7 +7624,7 @@ export function App({
         ...(activeLocation.game
           ? [t(`semanticMerge.game.${activeLocation.game}`)]
           : []),
-        t(getWorkbenchSectionLabelKey(activeLocation.section))
+        t(getWorkbenchSectionLabelKey(activeLocation.section, activeLocation.game))
       ],
       summary: activeWorkspaceRecordLabel.summary,
       summaryIsRawData: activeWorkspaceRecordLabel.summaryIsRawData
@@ -10564,6 +10582,47 @@ export function App({
     return accepted;
   };
 
+  const handleOpenPokemonFollowersWorkflow = async () => {
+    const generation = pokemonFollowersGenerationRef.current;
+    await runRetainedWorkflowLoad('pokemonFollowers', setIsPokemonFollowersLoading,
+      () => bridge.loadPokemonFollowers({ paths: createProjectPaths(draftPaths) }),
+      response => setPokemonFollowersWorkflow(response.workflow),
+      () => generation === pokemonFollowersGenerationRef.current);
+  };
+
+  const handleStagePokemonFollowers = async (enabled: boolean) => {
+    const activeSession = getEditSessionForSection('pokemonFollowers');
+    if (!activeSession) return false;
+    let accepted = false;
+    pokemonFollowersGenerationRef.current += 1;
+    setIsPokemonFollowersStaging(true);
+    prepareScopedEditorPanelAction('pokemonFollowers');
+    try {
+      await runEditSessionMutation(async session => {
+        const response = await bridge.stagePokemonFollowers({ paths: createProjectPaths(draftPaths), session, enabled });
+        const edits = response.session.pendingEdits.filter(edit => edit.domain === 'workflow.pokemonFollowers');
+        const acknowledged = edits.length === 0 ? response.workflow.enabled === enabled
+          : getPokemonFollowersPending(response.session) === enabled;
+        const matches = response.workflow.canEdit && response.workflow.detectedGame === draftPaths.selectedGame &&
+          response.session.sessionId === activeSession.sessionId && acknowledged;
+        const diagnostics = [...response.diagnostics, ...response.workflow.diagnostics];
+        if (!matches && !diagnostics.some(diagnostic => diagnostic.severity === 'error'))
+          diagnostics.push({ severity: 'error', domain: 'workflow.pokemonFollowers', code: 'KM-SWSH-POKEMON-FOLLOWERS-SESSION-INVALID', message: t('pokemonFollowers.failed') });
+        const didSucceed = matches && !diagnostics.some(diagnostic => diagnostic.severity === 'error');
+        return { ...response, diagnostics, didSucceed, session: didSucceed ? response.session : session };
+      }, response => {
+        setScopedEditorPanelDiagnostics('pokemonFollowers', response.diagnostics);
+        if (response.didSucceed) {
+          accepted = true;
+          setPokemonFollowersWorkflow(response.workflow);
+          setEditSessionSection('pokemonFollowers');
+        }
+      }, activeSession);
+    } catch (error) { setScopedEditorPanelDiagnostics('pokemonFollowers', toBridgeDiagnostics(error)); }
+    finally { setIsPokemonFollowersStaging(false); }
+    return accepted;
+  };
+
   const handleOpenWeathermanWorkflow = async () => {
     const generation = weathermanGenerationRef.current;
     await runRetainedWorkflowLoad('weatherman', setIsWeathermanLoading,
@@ -11686,7 +11745,7 @@ export function App({
         const diagnostics = [...response.diagnostics, ...response.workflow.diagnostics];
         if (!matches && !diagnostics.some(diagnostic => diagnostic.severity === 'error')) {
           diagnostics.push({ severity: 'error', domain: 'workflow.summaryStats',
-            code: 'KM-SV-SUMMARY-STATS-EDIT-INVALID', message: t('summaryStats.failed') });
+            code: isPokemonLegendsZAProject ? 'KM-ZA-SUMMARY-STATS-EDIT-INVALID' : 'KM-SV-SUMMARY-STATS-EDIT-INVALID', message: t('summaryStats.failed') });
         }
         const didSucceed = matches && !diagnostics.some(diagnostic => diagnostic.severity === 'error');
         return { ...response, diagnostics, didSucceed, session: didSucceed ? response.session : session };
@@ -13450,6 +13509,9 @@ export function App({
         case 'dynamicGymLeaders':
           if (!currentState.dynamicGymLeadersWorkflow) await handleOpenDynamicGymLeadersWorkflow();
           break;
+        case 'pokemonFollowers':
+          if (!currentState.pokemonFollowersWorkflow) await handleOpenPokemonFollowersWorkflow();
+          break;
         case 'weatherman':
           if (!currentState.weathermanWorkflow) await handleOpenWeathermanWorkflow();
           break;
@@ -13910,6 +13972,9 @@ export function App({
       case 'dynamicGymLeaders':
         if (!dynamicGymLeadersWorkflow && !isDynamicGymLeadersLoading) { markLazyLoadStarted(); void handleOpenDynamicGymLeadersWorkflow(); }
         break;
+      case 'pokemonFollowers':
+        if (!pokemonFollowersWorkflow && !isPokemonFollowersLoading) { markLazyLoadStarted(); void handleOpenPokemonFollowersWorkflow(); }
+        break;
       case 'weatherman':
         if (!weathermanWorkflow && !isWeathermanLoading) { markLazyLoadStarted(); void handleOpenWeathermanWorkflow(); }
         break;
@@ -14299,6 +14364,7 @@ export function App({
     summaryStatsWorkflow,
     marnieBoostsWorkflow,
     dynamicGymLeadersWorkflow,
+    pokemonFollowersWorkflow,
     weathermanWorkflow,
     moveRestorationWorkflow,
     restoreMissingPokemonWorkflow,
@@ -14357,6 +14423,7 @@ export function App({
     isSummaryStatsLoading,
     isMarnieBoostsLoading,
     isDynamicGymLeadersLoading,
+    isPokemonFollowersLoading,
     isWeathermanLoading,
     isMoveRestorationLoading,
     isRestorationLoading,
@@ -18446,7 +18513,7 @@ export function App({
       },
       refresh(section?: StoredRetainedWorkflowSection) {
         setProgress(6, section
-          ? t('applyProgress.refreshingEditor', { editor: t(getWorkbenchSectionLabelKey(section)) })
+          ? t('applyProgress.refreshingEditor', { editor: t(getWorkbenchSectionLabelKey(section, selectedGame)) })
           : 'Reloading changed editor data');
       }
     };
@@ -19588,15 +19655,14 @@ export function App({
         response.applyResult,
         planToApply
       );
-      const didWriteFiles =
-        !hasApplyErrors && completedApplyResult.writtenFiles.length > 0;
+      const didApplyChanges = hasAppliedOutputChanges(completedApplyResult);
       const hasApplyWarnings = completedApplyResult.diagnostics.some(
         (diagnostic) => diagnostic.severity === 'warning'
       );
       const shouldRetainApplyResult =
-        !didWriteFiles || hasApplyWarnings || completedApplyResult.outputTransaction !== null;
+        !didApplyChanges || hasApplyWarnings || completedApplyResult.outputTransaction !== null;
 
-      if (didWriteFiles) {
+      if (didApplyChanges) {
         editSessionMutationGenerationRef.current += 1;
         editSessionMutationQueueRef.current = Promise.resolve();
         editSessionRef.current = null;
@@ -19628,19 +19694,19 @@ export function App({
       }
 
       if (!isCurrentProjectOperation()) {
-        if (didWriteFiles || completedApplyResult.outputTransaction !== null) {
+        if (didApplyChanges || completedApplyResult.outputTransaction !== null) {
           await notifyOutputMutation();
         }
         return;
       }
 
-      if (didWriteFiles) {
+      if (didApplyChanges) {
         progress.refresh();
         await refreshLoadedWorkflowsAfterApply(paths, isCurrentProjectOperation, progress.refresh,
           completedApplyResult.writtenFiles, reviewedSession.pendingEdits);
       }
 
-      if (didWriteFiles || completedApplyResult.outputTransaction !== null) {
+      if (didApplyChanges || completedApplyResult.outputTransaction !== null) {
         await notifyOutputMutation();
       }
 
@@ -19682,6 +19748,10 @@ export function App({
       return;
     }
 
+    // Apply clears the session before React replaces the selector from this render.
+    const getRefreshSession = createEditSessionSectionSelector(
+      editSessionRef.current, editSessionCanBeSharedAcrossNormalEditors, editSessionSection, selectedGame
+    );
     const protectedRefreshSections = getProtectedWorkflowSections();
     const refreshSections = selectWorkflowSectionsToRefresh(
       loadedWorkflowRetentionEntries,
@@ -19717,6 +19787,7 @@ export function App({
       'summaryStats',
       'marnieBoosts',
       'dynamicGymLeaders',
+      'pokemonFollowers',
       'weatherman',
       'moveRestoration',
       'shakingTrees',
@@ -19797,6 +19868,7 @@ export function App({
       summaryStats: setIsSummaryStatsLoading,
       marnieBoosts: setIsMarnieBoostsLoading,
       dynamicGymLeaders: setIsDynamicGymLeadersLoading,
+      pokemonFollowers: setIsPokemonFollowersLoading,
       weatherman: setIsWeathermanLoading,
       moveRestoration: setIsMoveRestorationLoading,
       shakingTrees: setIsShakingTreesLoading,
@@ -20067,6 +20139,12 @@ export function App({
         if (canCommitRefresh()) setDynamicGymLeadersWorkflow(response.workflow);
       });
     }
+    if (pokemonFollowersWorkflow && refreshSections.has('pokemonFollowers')) {
+      reloadTasks.set('pokemonFollowers', async () => {
+        const response = await bridge.loadPokemonFollowers({ paths });
+        if (canCommitRefresh()) setPokemonFollowersWorkflow(response.workflow);
+      });
+    }
     if (weathermanWorkflow && refreshSections.has('weatherman')) {
       reloadTasks.set('weatherman', async () => {
         const response = await bridge.loadWeatherman({ paths });
@@ -20158,31 +20236,31 @@ export function App({
     }
     if (bbqRewardsWorkflow && refreshSections.has('bbqRewards')) {
       reloadTasks.set('bbqRewards', async () => {
-        const response = await bridge.loadBlueberry({ editor: 'bbqRewards', paths, session: getEditSessionForSection('bbqRewards') });
+        const response = await bridge.loadBlueberry({ editor: 'bbqRewards', paths, session: getRefreshSession('bbqRewards') });
         if (canCommitRefresh()) setBbqRewardsWorkflow(response.workflow);
       });
     }
     if (supportBoardWorkflow && refreshSections.has('supportBoard')) {
       reloadTasks.set('supportBoard', async () => {
-        const response = await bridge.loadBlueberry({ editor: 'supportBoard', paths, session: getEditSessionForSection('supportBoard') });
+        const response = await bridge.loadBlueberry({ editor: 'supportBoard', paths, session: getRefreshSession('supportBoard') });
         if (canCommitRefresh()) setSupportBoardWorkflow(response.workflow);
       });
     }
     if (snacksworthWorkflow && refreshSections.has('snacksworth')) {
       reloadTasks.set('snacksworth', async () => {
-        const response = await bridge.loadBlueberry({ editor: 'snacksworth', paths, session: getEditSessionForSection('snacksworth') });
+        const response = await bridge.loadBlueberry({ editor: 'snacksworth', paths, session: getRefreshSession('snacksworth') });
         if (canCommitRefresh()) setSnacksworthWorkflow(response.workflow);
       });
     }
     if (starmobilesWorkflow && refreshSections.has('starmobiles')) {
       reloadTasks.set('starmobiles', async () => {
-        const response = await bridge.loadStarmobiles({ paths, session: getEditSessionForSection('starmobiles') });
+        const response = await bridge.loadStarmobiles({ paths, session: getRefreshSession('starmobiles') });
         if (canCommitRefresh()) setStarmobilesWorkflow(response.workflow);
       });
     }
     if (starBarrageWorkflow && refreshSections.has('starBarrage')) {
       reloadTasks.set('starBarrage', async () => {
-        const response = await bridge.loadStarBarrage({ paths, session: getEditSessionForSection('starBarrage') });
+        const response = await bridge.loadStarBarrage({ paths, session: getRefreshSession('starBarrage') });
         if (canCommitRefresh()) setStarBarrageWorkflow(response.workflow);
       });
     }
@@ -20242,13 +20320,13 @@ export function App({
     }
     if (titanSwapperWorkflow && refreshSections.has('titanSwapper')) {
       reloadTasks.set('titanSwapper', async () => {
-        const response = await bridge.loadTitanSwapper({ paths, session: getEditSessionForSection('titanSwapper') });
+        const response = await bridge.loadTitanSwapper({ paths, session: getRefreshSession('titanSwapper') });
         if (canCommitRefresh()) setTitanSwapperWorkflow(response.workflow);
       });
     }
     if (summaryStatsWorkflow && refreshSections.has('summaryStats')) {
       reloadTasks.set('summaryStats', async () => {
-        const response = await bridge.loadSummaryStats({ paths, session: getEditSessionForSection('summaryStats') });
+        const response = await bridge.loadSummaryStats({ paths, session: getRefreshSession('summaryStats') });
         if (canCommitRefresh()) setSummaryStatsWorkflow(response.workflow);
       });
     }
@@ -20265,7 +20343,7 @@ export function App({
               region: page.region,
               search: page.search
             },
-            session: getEditSessionForSection('habitatCoordinates')
+            session: getRefreshSession('habitatCoordinates')
           });
           if (canCommitRefresh()) {
             setHabitatCoordinatesWorkflow(response.workflow);
@@ -21400,6 +21478,7 @@ export function App({
               savedViews={workspaceSavedViews}
               workflowHome={
                 <WorkflowsSection
+                  selectedGame={selectedGame}
               draftWorkflowIds={[
                 ...new Set(
                   [...editorDraftDirtySections].map(
@@ -21436,6 +21515,7 @@ export function App({
               isShinyRateLoading={isShinyRateLoading}
               isFairyGymBoostsLoading={isFairyGymBoostsLoading}
               isDynamicGymLeadersLoading={isDynamicGymLeadersLoading}
+              isPokemonFollowersLoading={isPokemonFollowersLoading}
               isWeathermanLoading={isWeathermanLoading}
               isMoveRestorationLoading={isMoveRestorationLoading}
               isFashionCatalogLoading={isFashionCatalogLoading}
@@ -21483,6 +21563,7 @@ export function App({
               onOpenHyperTrainingWorkflow={() => void handleNavigateSection('hyperTraining')}
               onOpenShinyRateWorkflow={() => void handleNavigateSection('shinyRate')}
               onOpenDynamicGymLeadersWorkflow={() => void handleNavigateSection('dynamicGymLeaders')}
+              onOpenPokemonFollowersWorkflow={() => void handleNavigateSection('pokemonFollowers')}
               onOpenWeathermanWorkflow={() => void handleNavigateSection('weatherman')}
               onOpenMoveRestorationWorkflow={() => void handleNavigateSection('moveRestoration')}
               onOpenFairyGymBoostsWorkflow={() =>
@@ -22121,8 +22202,8 @@ export function App({
                 panelOutput={getOutputSafeScopedEditorPanelOutput('titanSwapper')} />
           ) : null}
           {activeSection === 'summaryStats' ? (
-            isSummaryStatsLoading && !summaryStatsWorkflow ? <WorkflowLoadingPanel label={t('summaryStats.title')} /> :
-              <SummaryStatsSection workflow={summaryStatsWorkflow} isStaging={isSummaryStatsStaging}
+            isSummaryStatsLoading && !summaryStatsWorkflow ? <WorkflowLoadingPanel label={t(isPokemonLegendsZAProject ? 'summaryStats.zaTitle' : 'summaryStats.title')} /> :
+              <SummaryStatsSection isZa={isPokemonLegendsZAProject} workflow={summaryStatsWorkflow} isStaging={isSummaryStatsStaging}
                 key={getEditSessionForSection('summaryStats')?.sessionId ?? 'viewing'}
                 isEditing={getEditSessionForSection('summaryStats') !== null} isEditStarting={isEditStarting}
                 onStartEditSession={handleStartEditSession} onCancelEditSession={requestCancelEditSession}
@@ -22985,6 +23066,16 @@ export function App({
                 onDirtyStateChange={handleDynamicGymLeadersDirtyChange} onRefresh={handleOpenDynamicGymLeadersWorkflow}
                 isLoading={isDynamicGymLeadersLoading} panelOutput={getOutputSafeScopedEditorPanelOutput('dynamicGymLeaders')} />
           ) : null}
+          {activeSection === 'pokemonFollowers' ? (
+            isPokemonFollowersLoading && !pokemonFollowersWorkflow ? <WorkflowLoadingPanel label={t('pokemonFollowers.title')} /> :
+              <PokemonFollowersSection workflow={pokemonFollowersWorkflow} session={getEditSessionForSection('pokemonFollowers')}
+                key={getEditSessionForSection('pokemonFollowers')?.sessionId ?? 'viewing'}
+                isStaging={isPokemonFollowersStaging} isEditing={getEditSessionForSection('pokemonFollowers') !== null}
+                isEditStarting={isEditStarting} onStartEditSession={handleStartEditSession}
+                onCancelEditSession={requestCancelEditSession} onStage={handleStagePokemonFollowers}
+                onDirtyStateChange={handlePokemonFollowersDirtyChange} onRefresh={handleOpenPokemonFollowersWorkflow}
+                isLoading={isPokemonFollowersLoading} panelOutput={getOutputSafeScopedEditorPanelOutput('pokemonFollowers')} />
+          ) : null}
           {activeSection === 'weatherman' ? (
             isWeathermanLoading && !weathermanWorkflow ? <WorkflowLoadingPanel label={t('weatherman.title')} /> :
               <WeathermanSection workflow={weathermanWorkflow} session={getEditSessionForSection('weatherman')}
@@ -23337,6 +23428,7 @@ export function App({
                 summaryStatsWorkflow,
                 marnieBoostsWorkflow,
                 dynamicGymLeadersWorkflow,
+                pokemonFollowersWorkflow,
                 weathermanWorkflow,
                 moveRestorationWorkflow,
                 shakingTreesWorkflow,
@@ -23404,7 +23496,7 @@ export function App({
             />
           ) : null}
           {activeSection === 'history' ? (
-            <OutputHistoryPage controller={outputSafety} formatChange={formatHistoryChange} loadFormatter={loadHistoryFormatter}
+            <OutputHistoryPage selectedGame={selectedGame} controller={outputSafety} formatChange={formatHistoryChange} loadFormatter={loadHistoryFormatter}
               key={`${outputSafetyScope?.projectId ?? ''}:${outputSafetyScope?.paths.outputRootPath ?? ''}`} />
           ) : null}
           {activeSection === 'settings' ? (
@@ -36839,6 +36931,7 @@ const pendingEditDomainLabels: Record<string, string> = {
   'workflow.habitatCoordinates': 'Habitat Coordinates',
   'workflow.marnieBoosts': 'Marnie Wyndon Boosts',
   'workflow.dynamicGymLeaders': 'Dynamic Gym Leaders',
+  'workflow.pokemonFollowers': 'Pokemon Followers',
   'workflow.weatherman': 'Weatherman',
   'workflow.moveRestoration': 'Restore Missing Moves',
   'workflow.shakingTrees': 'Shaking Trees',
@@ -36932,6 +37025,7 @@ function getPendingEditSection(edit: PendingEdit): WorkbenchSection | null {
     'workflow.habitatCoordinates': 'habitatCoordinates',
     'workflow.marnieBoosts': 'marnieBoosts',
     'workflow.dynamicGymLeaders': 'dynamicGymLeaders',
+    'workflow.pokemonFollowers': 'pokemonFollowers',
     'workflow.weatherman': 'weatherman',
     'workflow.moveRestoration': 'moveRestoration',
     'workflow.shakingTrees': 'shakingTrees',
@@ -37438,6 +37532,12 @@ function getPendingEditDisplayDetails(
         newValueLocalizationKey: edit.newValue === 'true' ? 'dynamicGymLeaders.on' : 'dynamicGymLeaders.off'
       });
 
+    case 'workflow.pokemonFollowers':
+      return createPendingEditDisplayDetails(edit, {
+        editorLabel, recordLocalizationKey: 'pokemonFollowers.title', fieldLocalizationKey: 'pokemonFollowers.field',
+        newValueLocalizationKey: edit.newValue === 'true' ? 'pokemonFollowers.on' : 'pokemonFollowers.off'
+      });
+
     case 'workflow.weatherman': {
       const setting = parseWeathermanSetting(edit.newValue);
       return createPendingEditDisplayDetails(edit, {
@@ -37554,11 +37654,16 @@ function getPendingEditDisplayDetails(
       });
     }
     case 'workflow.summaryStats': {
+      const isZa = context.selectedGame === 'za';
       let enabled: boolean | undefined;
-      try { const value = JSON.parse(edit.newValue ?? '{}').Enabled; if (typeof value === 'boolean') enabled = value; }
-      catch { /* Invalid values remain available for diagnostics. */ }
-      return createPendingEditDisplayDetails(edit, { editorLabel, recordLabel: '',
-        recordLocalizationKey: 'summaryStats.title', fieldLocalizationKey: 'summaryStats.enable',
+      try {
+        const raw = JSON.parse(edit.newValue ?? '{}');
+        const value = isZa ? raw : raw.Enabled;
+        if (typeof value === 'boolean') enabled = value;
+      } catch { /* Invalid values remain available for diagnostics. */ }
+      return createPendingEditDisplayDetails(edit, {
+        editorLabel: isZa ? 'EV/IV Screens' : editorLabel, recordLabel: '',
+        recordLocalizationKey: isZa ? 'summaryStats.zaTitle' : 'summaryStats.title', fieldLocalizationKey: 'summaryStats.enable',
         newValueLocalizationKey: enabled === undefined ? undefined : enabled ? 'summaryStats.enabled' : 'summaryStats.original',
         newValueLabel: enabled === undefined ? edit.newValue ?? '' : '' });
     }
@@ -38615,9 +38720,14 @@ function getEncounterPendingEditDisplayDetails(
   const tableLocation = table && isZaEncounter && isZaBossEncounterTable(table)
     ? formatZaEncounterBrowserLocation(table, null)
     : table?.location;
+  const cityAlphaRepair = edit.field === zaCityAlphaRepairFieldName;
 
   return createPendingEditDisplayDetails(edit, {
     editorLabel,
+    fieldLocalizationKey: cityAlphaRepair ? 'za.encounters.cityAlpha.field' : undefined,
+    newValueLocalizationKey: cityAlphaRepair ? 'za.encounters.cityAlpha.value' : undefined,
+    summaryLocalizationKey: cityAlphaRepair && slotRecord ? 'za.encounters.cityAlpha.summary' : undefined,
+    summaryLocalizationParams: cityAlphaRepair && slotRecord ? { species: slotRecord.species } : undefined,
     fieldLabel: field?.label,
     newValueLabel: formatPendingEditValue(edit.newValue, field),
     recordLocalizationKey: table && slotRecord
@@ -46511,11 +46621,11 @@ function createEncounterBatchDraftPlan(
       if (action.selectorActionId === null || !action.canEdit || action.kind !== 'battle-move' || action.variant === null) continue;
       const key = action.selectorActionId.toString();
       if (retained.boss[key] === undefined) continue;
-      const options = bossOptions(action, scriptedBossMoveOptions, false, retained.boss[key])
+      const options = bossOptions(action, scriptedBossMoveOptions, false, false, retained.boss[key])
         .map(({ option, value }) => ({ value, label: option.name }));
       const current = bossChoice(action);
       if (current !== null && !options.some(option => option.value === current)) options.push({ value: current, label: action.name });
-      const field = { field: `bossAction.${key}.moveId`, label: action.name, minimumValue: 0, maximumValue: 1999, valueKind: 'integer', options } satisfies NumericEditableField;
+      const field = { field: `bossAction.${key}.moveId`, label: action.name, minimumValue: 0, maximumValue: maximumBossChoice, valueKind: 'integer', options } satisfies NumericEditableField;
       const summary = getTrainerDraftSummary([field], { [field.field]: retained.boss[key] }, () => current);
       invalidFields.push(...summary.invalidFields.map(issue => ({ field: issue.field, label: `${label}: ${issue.label}` })));
       addChanges(table, slot.slot, summary.changedFields, () => `boss:${key}`);
@@ -47136,6 +47246,7 @@ function SelectedEncounterPanel({
       ].filter(({ groups }) => groups.length > 0)
     : [{ key: 'encounter', heading: undefined, help: undefined, groups: encounterFieldGroups }];
   const [includeNormalMoves, setIncludeNormalMoves] = useState(false);
+  const [includePlusMoves, setIncludePlusMoves] = useState(false);
   const scriptedBossActionEditorEntries = useMemo(() => {
     if (
       !scriptedBossProfile ||
@@ -47159,7 +47270,7 @@ function SelectedEncounterPanel({
       seenSelectorIds.add(action.selectorActionId);
       const current = bossChoice(action);
       const classifiedOptions = bossOptions(
-        action, scriptedBossMoveOptions, includeNormalMoves,
+        action, scriptedBossMoveOptions, includeNormalMoves, includePlusMoves,
         scriptedBossDraftsBySelectorId[action.selectorActionId.toString()]
       ).map(choice => ({
         ...choice,
@@ -47168,12 +47279,18 @@ function SelectedEncounterPanel({
       const compatibilityByMoveId = new Map(
         classifiedOptions.map(({ compatibility, value }) => [value, compatibility])
       );
-      const options: EditableFieldOption[] = classifiedOptions.map(({ compatibility, option, normal, value }) => ({
-        label: `${option.moveId} ${option.name} · ${normal ? t('moves.runtimeVariant.normal') + ' · ' : ''}${t(
-          `za.encounters.bossActions.compatibility.${compatibility.state}.label`
-        )}`,
-        value
-      }));
+      const options: EditableFieldOption[] = classifiedOptions.map(({ compatibility, option, value }) => {
+        const variant = option.variant === action.variant
+          ? ''
+          : t(option.variant === 1 ? 'moves.runtimeVariant.plus' : 'moves.runtimeVariant.normal') + ' · ';
+        const name = option.variant === 1 ? option.name + '+' : option.name;
+        return {
+          label: `${option.moveId} ${name} · ${variant}${t(
+            `za.encounters.bossActions.compatibility.${compatibility.state}.label`
+          )}`,
+          value
+        };
+      });
       if (current !== null && !options.some(option => option.value === current)) {
         options.push({ label: `${action.moveId} ${action.name}`, value: current });
       }
@@ -47185,7 +47302,7 @@ function SelectedEncounterPanel({
           field: {
             field: `bossAction.${action.selectorActionId}.moveId`,
             label: action.name,
-            maximumValue: 1999,
+            maximumValue: maximumBossChoice,
             minimumValue: 0,
             options,
             valueKind: 'integer'
@@ -47193,7 +47310,7 @@ function SelectedEncounterPanel({
         }
       ];
     });
-  }, [includeNormalMoves, scriptedBossDraftsBySelectorId, scriptedBossMoveOptions, scriptedBossProfile, scriptedMoveOwnership, t]);
+  }, [includeNormalMoves, includePlusMoves, scriptedBossDraftsBySelectorId, scriptedBossMoveOptions, scriptedBossProfile, scriptedMoveOwnership, t]);
   const scriptedBossDrafts = useMemo(
     () =>
       Object.fromEntries(
@@ -47616,6 +47733,24 @@ function SelectedEncounterPanel({
   const canSaveEncounterDrafts =
     editSession !== null && canEditEncounters && !isEncounterUpdating && !isEncounterClipboardBusy &&
     encounterStagePlan.updates.length > 0 && encounterStagePlan.invalidFields.length === 0;
+  const cityAlphaRepairs = useMemo(() => {
+    const updates: EncounterSlotFieldUpdate[] = [];
+    if (editorFamily !== 'za' || !canEditEncounters) return updates;
+    // A shared encounter can appear in multiple locations. Ordinary pending
+    // edits of that record already restore its story condition on Apply.
+    const covered = getPendingEncounterRecordIds(editSession);
+    for (const { tableId, slots } of tables) {
+      for (const slot of slots) {
+        const { encounterRecordId, cityAlphaRepairId } = slot;
+        if (!cityAlphaRepairId || !encounterRecordId || covered.has(encounterRecordId)) continue;
+        covered.add(encounterRecordId);
+        updates.push({ tableId, slot: slot.slot, changes: [{ field: zaCityAlphaRepairFieldName, value: cityAlphaRepairId }] });
+      }
+    }
+    return updates;
+  }, [canEditEncounters, editSession, editorFamily, tables]);
+  const hasStagedCityAlphaRepairs = editorFamily === 'za' &&
+    editSession?.pendingEdits.some(edit => edit.field === zaCityAlphaRepairFieldName);
   const workflowHasZaAlphaChanceField = editableFields.some(
     (field) => field.field === zaEncounterAlphaChanceFieldName
   );
@@ -48052,6 +48187,28 @@ function SelectedEncounterPanel({
               records: new Set(encounterStagePlan.updates.map(update => `${update.tableId}:${update.slot}`)).size })}
           </span>
         </EditorSessionBarActions>
+      ) : null}
+      {cityAlphaRepairs.length > 0 ? (
+        <div className="draft-action-row za-city-alpha-repair">
+          <div>
+            <strong>{t('za.encounters.cityAlpha.title')}</strong>
+            <p>{t('za.encounters.cityAlpha.help')}</p>
+          </div>
+          <button
+            className="secondary-button"
+            disabled={!editSession || isEditStarting || isEncounterUpdating || isEncounterClipboardBusy}
+            onClick={() => void onUpdateEncounterSlotUpdates(cityAlphaRepairs)}
+            type="button"
+          >
+            <ShieldCheck aria-hidden="true" size={16} />
+            {t('za.encounters.cityAlpha.stage', { count: cityAlphaRepairs.length })}
+          </button>
+        </div>
+      ) : hasStagedCityAlphaRepairs ? (
+        <div className="draft-action-row za-city-alpha-repair" role="status">
+          <ShieldCheck aria-hidden="true" size={16} />
+          <span>{t('za.encounters.cityAlpha.staged')}</span>
+        </div>
       ) : null}
       <div className="panel-heading">
         <ShieldCheck aria-hidden="true" size={18} />
@@ -48598,16 +48755,26 @@ function SelectedEncounterPanel({
                       {isZaScriptedBossTable ? (
                         <EditorFieldGroup className="editable-field-group za-scripted-boss-field-group" label={t('za.encounters.bossActions.heading')}>
                           {canEditEncounters && editSession !== null && scriptedBossActionEditorEntries.some(entry => entry.action.variant === 2) ? (
-                    <label className="za-boss-normal-choice">
-                      <input type="checkbox" checked={includeNormalMoves}
-                        onChange={event => setIncludeNormalMoves(event.currentTarget.checked)} />
-                      <span>
-                        <strong>{t('moves.hitbox.normal')}</strong>
-                        <small>{t('moves.hitbox.normalHelp')}</small>
-                      </span>
-                    </label>
-                  ) : null}
-                  <ScriptedBossEncounterActions
+                            <div className="za-boss-variant-choices">
+                              <label>
+                                <input type="checkbox" checked={includeNormalMoves}
+                                  onChange={event => setIncludeNormalMoves(event.currentTarget.checked)} />
+                                <span>
+                                  <strong>{t('moves.hitbox.normal')}</strong>
+                                  <small>{t('moves.hitbox.normalHelp')}</small>
+                                </span>
+                              </label>
+                              <label>
+                                <input type="checkbox" checked={includePlusMoves}
+                                  onChange={event => setIncludePlusMoves(event.currentTarget.checked)} />
+                                <span>
+                                  <strong>{t('moves.hitbox.plus')}</strong>
+                                  <small>{t('moves.hitbox.plusHelp')}</small>
+                                </span>
+                              </label>
+                            </div>
+                          ) : null}
+                          <ScriptedBossEncounterActions
                             moveOwnership={scriptedMoveOwnership}
                             profile={scriptedBossProfile}
                             profiles={scriptedBosses}
@@ -58969,6 +59136,7 @@ type PendingEdit = EditSession['pendingEdits'][number];
 export type PendingEditContext = {
   marnieBoostsWorkflow?: MarnieBoostsWorkflow | null;
   dynamicGymLeadersWorkflow?: DynamicGymLeadersWorkflow | null;
+  pokemonFollowersWorkflow?: PokemonFollowersWorkflow | null;
   weathermanWorkflow?: WeathermanWorkflow | null;
   moveRestorationWorkflow?: MoveRestorationWorkflow | null;
   shakingTreesWorkflow?: ShakingTreesWorkflow | null;
@@ -59626,21 +59794,18 @@ function ChangesSection({
     (edit) => edit.association === null
   );
   const isPendingValidationBusy = isSessionValidating || isChangePlanCreating;
-  const hasWriteErrors =
-    applyResult?.diagnostics.some((diagnostic) => diagnostic.severity === 'error') ?? false;
+  const didApplyChanges = applyResult !== null && hasAppliedOutputChanges(applyResult);
   const progressSteps = [
     {
       complete: pendingEdits.length > 0 || changePlan !== null || applyResult !== null,
       label: 'Staged'
     },
     {
-      complete: Boolean(changePlan?.canApply) ||
-        (applyResult !== null && !hasWriteErrors && applyResult.writtenFiles.length > 0),
+      complete: Boolean(changePlan?.canApply) || didApplyChanges,
       label: 'Review'
     },
     {
-      complete:
-        applyResult !== null && !hasWriteErrors && applyResult.writtenFiles.length > 0,
+      complete: didApplyChanges,
       label: 'Written'
     }
   ];
@@ -70680,7 +70845,7 @@ function resolveWorkspaceLocationLabel(
   translate: (key: string) => string
 ) {
   const fallback = {
-    label: translate(getWorkbenchSectionLabelKey(location.section)),
+    label: translate(getWorkbenchSectionLabelKey(location.section, location.game)),
     labelIsRawData: false,
     summary: null,
     summaryIsRawData: false
@@ -70987,7 +71152,7 @@ function createWorkspaceTargetViewModel(
   const resolvedLabel = resolveWorkspaceLocationLabel(location, sources, translate);
   return {
     description: location.entity
-      ? translate(getWorkbenchSectionLabelKey(location.section))
+      ? translate(getWorkbenchSectionLabelKey(location.section, location.game))
       : null,
     id: serializeWorkbenchLocation(location),
     ...resolvedLabel,

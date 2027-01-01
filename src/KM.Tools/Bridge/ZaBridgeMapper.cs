@@ -775,7 +775,7 @@ public static class ZaBridgeMapper
             validation.Diagnostics.Select(ProjectBridgeMapper.ToDto).ToArray());
     }
 
-    private static WorkflowSummaryDto ToDto(ZaWorkflowSummary summary)
+    internal static WorkflowSummaryDto ToDto(ZaWorkflowSummary summary)
     {
         return new WorkflowSummaryDto(
             summary.Id,
@@ -1250,6 +1250,7 @@ public static class ZaBridgeMapper
             FormOptions = slot.FormOptions.Select(ToDto).ToArray(),
             CanEditWildZoneCompletion = slot.ContributesToWildZoneCompletion is null ? null : slot.CanEditWildZoneCompletion,
             CanRevertToVanilla = slot.CanRevertToVanilla,
+            CityAlphaRepairId = slot.CityAlphaRepairId,
             RevertToVanillaBlockedReason = slot.RevertToVanillaBlockedReason,
             HeldItemId = slot.HeldItemId,
             Ability = slot.Ability,

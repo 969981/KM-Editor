@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 
+import type { ProjectGame } from '../../bridge/contracts';
 import { ClipboardCheck, ListChecks, ListFilter, Search, X } from 'lucide-react';
 import { useState } from 'react';
 import { type ProjectHealth, type WorkflowSummary } from '../../bridge/contracts';
@@ -20,6 +21,7 @@ type WorkflowActionConfig = {
 type WorkflowAvailabilityFilter = 'all' | 'available' | 'readOnly' | 'disabled';
 
 export function WorkflowsSection({
+  selectedGame,
   health,
   isEncountersLoading,
   isExeFsPatchLoading,
@@ -52,6 +54,7 @@ export function WorkflowsSection({
   isShinyRateLoading,
   isFairyGymBoostsLoading,
   isDynamicGymLeadersLoading,
+  isPokemonFollowersLoading,
   isWeathermanLoading,
   isMoveRestorationLoading,
   isFashionUnlockLoading,
@@ -91,6 +94,7 @@ export function WorkflowsSection({
   onOpenShinyRateWorkflow,
   onOpenFairyGymBoostsWorkflow,
   onOpenDynamicGymLeadersWorkflow,
+  onOpenPokemonFollowersWorkflow,
   onOpenWeathermanWorkflow,
   onOpenMoveRestorationWorkflow,
   onOpenFashionUnlockWorkflow,
@@ -136,6 +140,7 @@ export function WorkflowsSection({
   draftWorkflowIds,
   workflows
 }: {
+  selectedGame?: ProjectGame | null;
   health: ProjectHealth | null;
   isEncountersLoading: boolean;
   isExeFsPatchLoading: boolean;
@@ -168,6 +173,7 @@ export function WorkflowsSection({
   isShinyRateLoading: boolean;
   isFairyGymBoostsLoading: boolean;
   isDynamicGymLeadersLoading: boolean;
+  isPokemonFollowersLoading: boolean;
   isWeathermanLoading: boolean;
   isMoveRestorationLoading: boolean;
   isFashionUnlockLoading: boolean;
@@ -207,6 +213,7 @@ export function WorkflowsSection({
   onOpenShinyRateWorkflow: () => void;
   onOpenFairyGymBoostsWorkflow: () => void;
   onOpenDynamicGymLeadersWorkflow: () => void;
+  onOpenPokemonFollowersWorkflow: () => void;
   onOpenWeathermanWorkflow: () => void;
   onOpenMoveRestorationWorkflow: () => void;
   onOpenFashionUnlockWorkflow: () => void;
@@ -318,6 +325,7 @@ export function WorkflowsSection({
     exefsPatches: action('Open ExeFS', isExeFsPatchLoading, onOpenExeFsPatchWorkflow),
     fairyGymBoosts: action('Open Fairy Gym Boosts', isFairyGymBoostsLoading, onOpenFairyGymBoostsWorkflow),
     dynamicGymLeaders: action('Open', isDynamicGymLeadersLoading, onOpenDynamicGymLeadersWorkflow),
+    pokemonFollowers: action('Open', isPokemonFollowersLoading, onOpenPokemonFollowersWorkflow),
     weatherman: action('Open', isWeathermanLoading, onOpenWeathermanWorkflow),
     moveRestoration: action('Open', isMoveRestorationLoading, onOpenMoveRestorationWorkflow),
     fashionUnlock: action('Open Fashion Unlock', isFashionUnlockLoading, onOpenFashionUnlockWorkflow),
@@ -333,7 +341,7 @@ export function WorkflowsSection({
     hyperspaceBypass: action('Open Hyperspace', isHyperspaceBypassLoading, onOpenHyperspaceBypassWorkflow),
     items: action('Open Items', isItemsLoading, onOpenItemsWorkflow),
     ivScreen: action('Open IV Screen', isIvScreenLoading, onOpenIvScreenWorkflow),
-    summaryStats: action(t('summaryStats.open'), isSummaryStatsLoading, onOpenSummaryStatsWorkflow),
+    summaryStats: action(t(selectedGame === 'za' ? 'summaryStats.zaOpen' : 'summaryStats.open'), isSummaryStatsLoading, onOpenSummaryStatsWorkflow),
     modMerger: action('Open Merger', isModMergerLoading, onOpenModMergerWorkflow),
     moves: action('Open Moves', isMovesLoading, onOpenMovesWorkflow),
     npcItemGift: action('Open NPC Gifts', isNpcItemGiftLoading, onOpenNpcItemGiftWorkflow),
